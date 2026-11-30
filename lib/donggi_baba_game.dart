@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:core';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -6,11 +7,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lottie/lottie.dart';
 import 'package:pagla_chat/main.dart';
-
-// [নতুন সংযোজন]: গেমের গ্লোবাল স্টেট ও স্ট্রিম ম্যানেজমেন্টের জন্য প্রয়োজনীয় ভেরিয়েবল
-StreamSubscription? _roomSubscription;
-Map<String, int> globalTotalBets = {}; // সব ইউজারের মোট গ্লোবাল বেট দেখার জন্য
-String gameState = 'waiting'; // 'waiting', 'spinning', 'result'
 
 class DonggiBabaGameWidget extends StatefulWidget {
   final String roomId;
@@ -26,11 +22,10 @@ class _DonggiBabaGameWidgetState extends State<DonggiBabaGameWidget>
     with TickerProviderStateMixin {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final AudioPlayer _spinAudioPlayer = AudioPlayer();
-  final AudioPlayer _bettingAudioPlayer =
-      AudioPlayer(); // ১৫ সেকেন্ড বেটিং সময়ের জন্য আলাদা অডিও প্লেয়ার
+  final AudioPlayer _bettingAudioPlayer = AudioPlayer();
 
- // বেট অপশন এবং নতুন আপডেট করা মাল্টিপ্লায়ার
-  final List<Map<String, dynamic>> betOptions = [
+  // বেট অপশন এবং মাল্টিপ্লায়ার
+  final List betOptions = [
     {'id': 'chicken', 'name': 'Chicken', 'multiplier': 30, 'icon': '🍗'},
     {'id': 'octopus', 'name': 'Octopus', 'multiplier': 25, 'icon': '🐙'},
     {'id': 'shrimp', 'name': 'Shrimp', 'multiplier': 18, 'icon': '🦐'},
@@ -46,26 +41,36 @@ class _DonggiBabaGameWidgetState extends State<DonggiBabaGameWidget>
 
   late AnimationController _wheelController;
   bool isSpinning = false;
+  String gameState = 'waiting'; // 'waiting', 'spinning', 'result'
   int userDiamonds = 0;
   bool isSoundOn = true;
-  int countdownTimer = 15;
+  int countdownTimer = 20;
   String lastResultIcon = '🍉';
   List<String> recentResults = ['🥬', '🥕', '🍉', '🐟', '🥕', '🥬', '🐟', '🍉'];
-  // সবার টোটাল বেট সংরক্ষণের জন্য ম্যাপটি এখানে ডিক্লেয়ার করুন
-  Map<String, int> totalBetsPerOption = {};
-  Timer? _resetTimer;
-  Timer? _countdownTimerInstance;
-  Map<String, int> myCurrentBets = {};
+  int _consecutiveSmallWins = 0;
+  int _lastStrategyMode = -1;
+  bool _showSoloPopup = false;
+  String _popupTitle = '';
+  String _popupSubTitle = '';
+  String _popupAmountText = '';
+  bool _popupIsWin = false;
 
-  // সঠিক ফায়ারস্টোর ডকুমেন্ট রেফারেন্স ও আইডি ক্যাশ করার জন্য
+  Timer? _roundTimer;
+  Map<String, int> myCurrentBets = {};
+  Map<String, int> globalTotalBets = {};
+
   DocumentReference? _cachedUserDocRef;
 
-  // নতুন অ্যানিমেশন ও ইফেক্ট ভেরিয়েবল
   int? scanningIndex;
   String? winningOptionId;
   bool isFlashing = false;
+  bool isUserExplicitlyStopped = false;
+  bool isRoomMusicPlaying = false;
 
-  // বর্তমান ইউজারের সঠিক আইডি পাওয়ার সেফটি মেথড
+  int _sessionTotalBet = 0;
+  int _sessionTotalWon = 0;
+  int _roundsWithoutWin = 0;
+
   String get effectiveMyID {
     if (AppData.myID.isNotEmpty) return AppData.myID;
     return _auth.currentUser?.uid ?? '';
@@ -79,343 +84,198 @@ class _DonggiBabaGameWidgetState extends State<DonggiBabaGameWidget>
       duration: const Duration(seconds: 3),
     );
     _fetchUserData();
-    _listenMyBets();
-
-    // [ফিক্সড]: গেম রুমের লাইভ লিসেনার কল করা হলো
-    _listenToGlobalGameRoom();
+    _startSoloRoundLoop();
   }
 
-// [বাদ দেওয়া হয়েছে]: লোকাল _startResultResetTimer() বাদ দেওয়া হলো, কারণ হিস্ট্রি এখন ফায়ারবেস থেকে রিয়েল-টাইমে সিঙ্ক হবে।
+  void _startSoloRoundLoop() {
+    _roundTimer?.cancel();
+    if (!mounted) return;
 
-// [ফিক্সড]: ফায়ারবেস থেকে সবার জন্য সেইম গেম স্টেট, কাউন্টডাউন ও বেট সিঙ্ক করার মেইন মেথড
-  void _listenToGlobalGameRoom() {
-    _roomSubscription = FirebaseFirestore.instance
-        .collection('game_rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen((snapshot) async {
-      if (!snapshot.exists) {
-        await _initializeGameRoom();
+    setState(() {
+      gameState = 'waiting';
+      countdownTimer = 20;
+      winningOptionId = null;
+      scanningIndex = null;
+      isFlashing = false;
+      _showSoloPopup = false; // পরবর্তী রাউন্ড শুরু হলে পপ-আপ বন্ধ হবে
+    });
+
+    if (isSoundOn && _bettingAudioPlayer.state != PlayerState.playing) {
+      _playBettingMusic();
+    }
+
+    _roundTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
         return;
       }
 
-      var data = snapshot.data() as Map<String, dynamic>;
+      if (isSpinning) return;
 
-      String serverState = data['state'] ?? 'waiting';
-      int serverCountdown = data['countdown'] ?? 20;
-      String? serverWinner = data['winningOptionId'];
-
-      // গ্লোবাল বেট সিঙ্ক করা
-      var betsMap = data['bets'] as Map<String, dynamic>?;
-      Map<String, int> parsedBets = {};
-      if (betsMap != null) {
-        betsMap.forEach((key, value) {
-          parsedBets[key] =
-              value is int ? value : int.tryParse(value.toString()) ?? 0;
-        });
-      }
-
-      if (mounted) {
+      if (countdownTimer > 1) {
         setState(() {
-          countdownTimer = serverCountdown;
-          gameState = serverState;
-          globalTotalBets = parsedBets;
-
-          // যদি সার্ভারের স্টেট 'spinning' হয় এবং লোকাল ডিভাইস অলরেডি স্পিনিং না করে থাকে
-          if (serverState == 'spinning' &&
-              !isSpinning &&
-              serverWinner != null) {
-            _executeClientSpinSequence(serverWinner);
-          }
+          countdownTimer--;
         });
-      }
-
-      // [নিখুঁত ফিক্স]: টাইমার কোনো লোকাল লুপ বা একাধিক ইউজার চালাবে না।
-      // রুমের ফার্স্ট ইউজার বা যেকোনো একজন মাস্টার ডিভাইস ট্রানজেকশনের মাধ্যমে কাউন্টডাউন কমাবে।
-      // অথবা সবাই শুধু ফায়ারবেসের রিয়েল-টাইম কাউন্টডাউন স্ক্রিনে শো করবে।
-      if (serverState == 'waiting') {
-        _startMasterOrSyncCountdown(serverCountdown);
+      } else {
+        timer.cancel();
+        setState(() {
+          countdownTimer = 0;
+          gameState = 'spinning';
+        });
+        await _bettingAudioPlayer.stop();
+        String winnerId = _pickSoloWinnerId();
+        await _executeSoloSpinSequence(winnerId);
       }
     });
   }
 
-// [নিখুঁত ও নিরাপদ কাউন্টডাউন হ্যান্ডলার]: ট্রানজেকশনের জ্যাম এড়িয়ে স্মুথ কাউন্টডাউন
-Timer? _activeSyncTimer;
-bool _isMasterTimerRunning = false;
-
-void _startMasterOrSyncCountdown(int currentServerCountdown) {
-  if (_isMasterTimerRunning) return;
-  _isMasterTimerRunning = true;
-
-  if (isSoundOn && _bettingAudioPlayer.state != PlayerState.playing) {
-    _playBettingMusic();
-  }
-
-  _activeSyncTimer?.cancel();
-  _activeSyncTimer =
-      Timer.periodic(const Duration(seconds: 1), (timer) async {
-    if (!mounted) {
-      timer.cancel();
-      _isMasterTimerRunning = false;
-      return;
-    }
-
-    try {
-      DocumentReference roomRef = FirebaseFirestore.instance
-          .collection('game_rooms')
-          .doc(widget.roomId);
-
-      DocumentSnapshot snapshot = await roomRef.get();
-      if (!snapshot.exists) {
-        timer.cancel();
-        _isMasterTimerRunning = false;
-        return;
-      }
-
-      int serverTime = snapshot.get('countdown') ?? 20;
-      String currentState = snapshot.get('state') ?? 'waiting';
-
-      if (currentState != 'waiting') {
-        timer.cancel();
-        _isMasterTimerRunning = false;
-        return;
-      }
-
-      if (serverTime > 1) {
-        // ফায়ারস্টোর ট্রানজেকশনের কনফ্লিক্ট এড়াতে সিম্পল আপডেট ব্যবহার করা হলো
-        await roomRef.update({'countdown': serverTime - 1});
-      } else {
-        timer.cancel();
-        _isMasterTimerRunning = false;
-        _bettingAudioPlayer.stop();
-
-        // সময় শেষ! মাস্টার উইনার সিলেকশন ট্রিগার করবে (আপনার পুরোনো সুরক্ষিত লজিক সহ)
-        await _triggerMasterWinnerSelection();
-      }
-    } catch (e) {
-      debugPrint("Master countdown error: $e");
-    }
-  });
-}
-// [ফিক্সড]: ফায়ারবেসে গেম রুম না থাকলে প্রথমবার ইনিশিয়ালাইজ করার ফাংশন
-  Future<void> _initializeGameRoom() async {
-    try {
-      await FirebaseFirestore.instance
-          .collection('game_rooms')
-          .doc(widget.roomId)
-          .set({
-        'state': 'waiting',
-        'countdown': 20,
-        'winningOptionId': null,
-        'bets': {},
-      }, SetOptions(merge: true));
-    } catch (e) {
-      debugPrint("Init room error: $e");
-    }
-  }
-
-  /// ইউজারের নিজস্ব বেট ট্র্যাক করার জন্য ফায়ারস্টোর লিসেনার (হাই-স্পিড ক্লিক সুরক্ষিত)
-  void _listenMyBets() {
-    String userId = effectiveMyID;
-    if (userId.isEmpty) return;
-
-    FirebaseFirestore.instance
-        .collection('rooms')
-        .doc(widget.roomId)
-        .collection('game_bets')
-        .doc(userId)
-        .snapshots()
-        .listen((snapshot) {
-      if (snapshot.exists && mounted) {
-        var data = snapshot.data() as Map<String, dynamic>?;
-        if (data != null) {
-          setState(() {
-            Map<String, int> serverBets = data.map((key, value) => MapEntry(
-                key, value is int ? value : int.tryParse(value.toString()) ?? 0));
-
-            // হাই-স্পিড ক্লিকের সময় সার্ভারের ডাটা যেন লোকাল ফাস্ট ক্লিককে মুছে না দেয়,
-            // তাই লোকাল এবং সার্ভারের মধ্যে যেটা বেশি বা আপডেট সেটা বজায় রাখা হবে।
-            serverBets.forEach((key, serverVal) {
-              int localVal = myCurrentBets[key] ?? 0;
-              if (localVal > serverVal) {
-                serverBets[key] = localVal; // লোকাল ফাস্ট ক্লিককে প্রাধান্য দেওয়া
-              }
-            });
-
-            myCurrentBets = serverBets;
-          });
-        }
-      } else {
-        if (mounted && myCurrentBets.isEmpty) {
-          setState(() {
-            myCurrentBets = {};
-          });
-        }
-      }
-    });
-  }
-
-Future<void> _triggerMasterWinnerSelection() async {
-    DocumentReference roomRef =
-        FirebaseFirestore.instance.collection('game_rooms').doc(widget.roomId);
-
-    bool shouldSpin = false;
-    
-    try {
-      await FirebaseFirestore.instance.runTransaction((transaction) async {
-        DocumentSnapshot snap = await transaction.get(roomRef);
-        if (!snap.exists) return;
-
-        var data = snap.data() as Map<String, dynamic>? ?? {};
-        String currentState = data['state'] ?? 'waiting';
-        bool showWinnerPopup = data.containsKey('showWinnerPopup') ? (data['showWinnerPopup'] ?? false) : false;
-
-        // যদি গেম অলরেডি স্পিনিং হয়, অথবা অলরেডি উইনার পপ-আপ দেখানো চলতে থাকে, তবে কোনোভাবেই আবার স্পিন হবে না
-        if (currentState == 'spinning' || showWinnerPopup) {
-          return;
-        }
-
-        shouldSpin = true;
-        transaction.update(roomRef, {
-          'state': 'spinning',
-          'countdown': 0,
-          'showWinnerPopup': false, // নতুন স্পিন শুরু হওয়ার আগে পপ-আপ ফলস নিশ্চিত করা
-        });
-      });
-    } catch (e) {
-      debugPrint("Transaction error in trigger winner: $e");
-      return;
-    }
-
-    if (!shouldSpin) return;
-
+  String _pickSoloWinnerId() {
     final random = Random();
-    String winnerId = 'carrot'; 
 
-    // ১. সমস্ত অপশনের মধ্যে কোনটিতে সবচেয়ে বেশি বেট পড়েছে তা খুঁজে বের করা
+    int totalBetThisRound = 0;
+    myCurrentBets.forEach((_, amount) {
+      totalBetThisRound += amount;
+    });
+
+    if (totalBetThisRound <= 0 || myCurrentBets.isEmpty) {
+      return betOptions[random.nextInt(betOptions.length)]['id'].toString();
+    }
+
     String? highestBetOptionId;
-    int maxBetAmount = -1;
-    int totalUserBetInRound = 0;
-    
-    for (var option in betOptions) {
-      String optId = option['id'].toString();
-      int optBet = globalTotalBets[optId] ?? 0;
-      totalUserBetInRound += optBet;
-      
-      if (optBet > maxBetAmount) {
-        maxBetAmount = optBet;
+    int highestBetAmount = 0;
+    myCurrentBets.forEach((optId, amount) {
+      if (amount > highestBetAmount) {
+        highestBetAmount = amount;
         highestBetOptionId = optId;
       }
-    }
-
-    // ২. নতুন কন্ডিশন: যদি মোট বেট ১০০০ ডায়মন্ডের বেশি হয়, তবে ১% চান্স দিয়ে কন্ট্রোল করা
-    bool isHeavyBet = totalUserBetInRound > 1000;
-    final String? topBetId = highestBetOptionId; // লোকাল নন-নাল টাইপ সেফ ভেরিয়েবল
-
-    if (isHeavyBet) {
-      int heavyBetChance = random.nextInt(100); // ০ থেকে ৯৯ (১% চান্স)
-      if (heavyBetChance == 0 && topBetId != null) {
-        winnerId = topBetId; // ১% ভাগ্য জোরে জিতবে
-      } else {
-        // বাকি সময় হাউস প্রটেকশনের জন্য বেশি বেট করা অপশন বাদ দিয়ে অন্য লো-টিয়ার অপশন উইনার হবে
-        List<String> safeOptions = betOptions
-            .map((e) => e['id'].toString())
-            .where((id) => id != topBetId)
-            .toList();
-
-        if (safeOptions.isNotEmpty) {
-          List<String> lowTier = ['cabbage', 'carrot', 'fish', 'watermelon'];
-          List<String> availableLow = safeOptions.where((id) => lowTier.contains(id)).toList();
-          if (availableLow.isNotEmpty) {
-            winnerId = availableLow[random.nextInt(availableLow.length)];
-          } else {
-            winnerId = safeOptions[random.nextInt(safeOptions.length)];
-          }
-        } else {
-          winnerId = 'carrot';
-        }
-      }
-    } 
-    else {
-      // হাউস প্রোটেকশন এবং রিগিং লজিক
-      bool forceRigHouseWin = true; 
-
-      if (forceRigHouseWin && topBetId != null) {
-        List<String> safeOptions = betOptions
-            .map((e) => e['id'].toString())
-            .where((id) => id != topBetId)
-            .toList();
-
-        List<String> highTier = ['chicken', 'octopus', 'shrimp'];
-        int chance = random.nextInt(1000);
-
-        if (chance < 8 && safeOptions.contains('chicken')) {
-          winnerId = 'chicken'; 
-        } else if (chance < 15 && safeOptions.contains('octopus')) {
-          winnerId = 'octopus'; 
-        } else if (chance < 25 && safeOptions.contains('shrimp')) {
-          winnerId = 'shrimp';  
-        } else {
-          List<String> preferredOptions = safeOptions.where((id) => !highTier.contains(id)).toList();
-          
-          if (preferredOptions.isNotEmpty) {
-            winnerId = preferredOptions[random.nextInt(preferredOptions.length)];
-          } else {
-            winnerId = safeOptions.isNotEmpty ? safeOptions[random.nextInt(safeOptions.length)] : 'carrot';
-          }
-        }
-      } else {
-        List<String> lowTier = ['watermelon', 'cabbage', 'carrot'];
-        winnerId = lowTier[random.nextInt(lowTier.length)];
-      }
-    }
-
-    // ফায়ারবেসে উইনার আইডি এবং উইনিং স্টেট আপডেট করা
-    await roomRef.update({
-      'winningOptionId': winnerId,
     });
 
-    // উইন হিস্ট্রি ফায়ারবেসে সেভ করা
-    await FirebaseFirestore.instance
-        .collection('game_rooms')
-        .doc(widget.roomId)
-        .collection('history')
-        .add({
-      'winningOptionId': winnerId,
-      'timestamp': FieldValue.serverTimestamp(),
-    });
+    List<String> avoidedOptionIds = myCurrentBets.keys.toList();
+    List<String> unbetOptions = betOptions
+        .map((e) => e['id'].toString())
+        .where((id) => !avoidedOptionIds.contains(id))
+        .toList();
+
+    // ইউজার যদি সবগুলো অপশনেই বেট লাগিয়ে ফেলে, তবে সবচেয়ে কম পেআউট (bet * multiplier) যেটিতে আসবে সেটি বেছে নেওয়া
+    if (unbetOptions.isEmpty) {
+      String safestOptionId = betOptions.last['id'].toString();
+      int lowestPayout = 1 << 60;
+
+      for (var opt in betOptions) {
+        String id = opt['id'].toString();
+        int betVal = myCurrentBets[id] ?? 0;
+        int mult = (opt['multiplier'] as int?) ?? 4;
+        int payout = betVal * mult;
+
+        if (payout < lowestPayout) {
+          lowestPayout = payout;
+          safestOptionId = id;
+        }
+      }
+
+      _consecutiveSmallWins = 0;
+      return safestOptionId;
+    }
+
+    // নেট লাভ-ক্ষতির হিসাব (পজিটিভ হলে ইউজার লাভ করেছে, নেগেটিভ হলে অ্যাপ লাভ করেছে)
+    int netUserProfit = _sessionTotalWon - _sessionTotalBet;
+    bool userIsAhead = netUserProfit > 0;
+
+    // ইউজার যদি এরই মধ্যে লাভে থাকে বা পরপর জিতে থাকে, তবে অ্যাপের ব্যালেন্স ধরে রাখতে কড়া মোড
+    if (userIsAhead || _consecutiveSmallWins >= 2) {
+      _consecutiveSmallWins = 0;
+      List<String> safeOptions = unbetOptions
+          .where((id) => !['chicken', 'octopus', 'shrimp'].contains(id))
+          .toList();
+      if (safeOptions.isNotEmpty) {
+        return safeOptions[random.nextInt(safeOptions.length)];
+      }
+      return unbetOptions[random.nextInt(unbetOptions.length)];
+    }
+
+    // রাউন্ড ভেদে লজিকের ধরন বদলানো (০, ১, ২) যাতে ইউজার প্যাটার্ন না ধরে
+    int mode = random.nextInt(3);
+    if (mode == _lastStrategyMode) {
+      mode = (mode + 1) % 3;
+    }
+    _lastStrategyMode = mode;
+
+    // হুক-উইন: আগ্রহ ও লোভ ধরে রাখতে মাঝে মাঝে ছোট/নিয়ন্ত্রিত জিত দেওয়া
+    bool canGiveHookWin = false;
+    if (_roundsWithoutWin >= 3) {
+      canGiveHookWin = random.nextInt(100) < 35;
+    } else if (totalBetThisRound <= selectedChip * 2) {
+      canGiveHookWin = random.nextInt(100) < 15;
+    } else {
+      // বেট বাড়িয়ে ফেললে জয়ের চান্স কমিয়ে ব্যালেন্স টানা হয়
+      canGiveHookWin = random.nextInt(100) < 5;
+    }
+
+    if (canGiveHookWin && highestBetOptionId != null) {
+      var chosenOption = betOptions.firstWhere(
+        (opt) => opt['id'].toString() == highestBetOptionId,
+        orElse: () => betOptions.last,
+      );
+      int mult = (chosenOption['multiplier'] as int?) ?? 4;
+      int possibleWin = highestBetAmount * mult;
+
+      // বড় অঙ্কের জিত আটকে রাখা যাতে অ্যাপের ব্যালেন্স নষ্ট না হয় ও ইউজার বড় অঙ্ক জমাতে না পারে
+      if (possibleWin <= max(totalBetThisRound * 2, 10000)) {
+        _consecutiveSmallWins++;
+        return highestBetOptionId!;
+      }
+    }
+
+    // মোড অনুযায়ী উইনার বাছাই
+    if (mode == 0) {
+      List<String> lowMidOptions = unbetOptions
+          .where((id) => !['chicken', 'octopus', 'shrimp'].contains(id))
+          .toList();
+      if (lowMidOptions.isNotEmpty) {
+        return lowMidOptions[random.nextInt(lowMidOptions.length)];
+      }
+    } else if (mode == 1) {
+      List<String> lowMultiplierOptions = unbetOptions
+          .where((id) => !['chicken', 'octopus', 'shrimp'].contains(id))
+          .toList();
+      if (lowMultiplierOptions.isNotEmpty) {
+        return lowMultiplierOptions[random.nextInt(lowMultiplierOptions.length)];
+      }
+    }
+
+    return unbetOptions[random.nextInt(unbetOptions.length)];
   }
-// ১৫ সেকেন্ডের বেটিং মিউজিক প্লে করার মেথড
+
   Future<void> _playBettingMusic() async {
     try {
-      final String bettingSoundUrl =
+      const String bettingSoundUrl =
           'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/dongi3.mp3';
 
       await _bettingAudioPlayer.setReleaseMode(ReleaseMode.loop);
       await _bettingAudioPlayer.play(UrlSource(bettingSoundUrl));
     } catch (e) {
-      print("Error playing betting sound from GitHub: $e");
+      debugPrint("Error playing betting sound: $e");
     }
   }
 
-Future<void> _executeClientSpinSequence(String? serverWinner) async {
-    _activeSyncTimer?.cancel();
-
+  Future<void> _executeSoloSpinSequence(String winnerId) async {
     if (isSoundOn) {
       try {
-        final String spinSoundUrl =
+        const String spinSoundUrl =
             'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/dongi2.mp3';
 
         await _spinAudioPlayer.setReleaseMode(ReleaseMode.loop);
         await _spinAudioPlayer.play(UrlSource(spinSoundUrl));
       } catch (e) {
-        print("Error playing spin sound from GitHub: $e");
+        debugPrint("Error playing spin sound: $e");
       }
     }
 
+    if (!mounted) return;
     setState(() {
       isSpinning = true;
       winningOptionId = null;
+      _showSoloPopup = false;
     });
 
     _wheelController.forward(from: 0.0);
@@ -433,11 +293,11 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
       currentIndex++;
     }
 
-    // সার্ভার থেকে আসা উইনার আইডি ব্যবহার করা হলো যাতে সবার ফোনে সেইম উইনার দেখায়
-    String winnerId = serverWinner ?? 'fish';
-
-    scanningIndex = null;
-    winningOptionId = winnerId;
+    if (!mounted) return;
+    setState(() {
+      scanningIndex = null;
+      winningOptionId = winnerId;
+    });
 
     for (int f = 0; f < 3; f++) {
       if (!mounted) return;
@@ -453,91 +313,60 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
     }
 
     var winningOption = betOptions.firstWhere(
-        (element) => element['id'] == winnerId,
-        orElse: () => betOptions[3]);
+      (element) => element['id'] == winnerId,
+      orElse: () => betOptions[3],
+    );
 
     await _spinAudioPlayer.stop();
 
-    setState(() {
-      isSpinning = false;
-      lastResultIcon = winningOption['icon'];
-    });
-
-    // পেমেন্ট ও উইনিং চেক (যার বেট মিলেছে সে তার নিজের ডায়মন্ড যোগ করবে)
     int userBetOnWinner = myCurrentBets[winnerId] ?? 0;
+    int winAmount = 0;
 
     if (userBetOnWinner > 0) {
-      int winAmount = userBetOnWinner * (winningOption['multiplier'] as int);
+      // জিতলে পপ-আপ সেট করা হচ্ছে
+      winAmount = userBetOnWinner * (winningOption['multiplier'] as int);
       await _awardUserWinnings(winAmount);
+      _sessionTotalWon += winAmount;
+      _roundsWithoutWin = 0;
+      _showSoloPopup = true;
+      _popupIsWin = true;
+      _popupTitle = "🎉 YOU WON! 🎉";
+      _popupSubTitle =
+          "${winningOption['icon']} ${winningOption['name']} (x${winningOption['multiplier']})";
+      _popupAmountText = "+$winAmount 💎";
+    } else if (myCurrentBets.isNotEmpty) {
+      // বেট দিয়ে হারলে পপ-আপ সেট করা হচ্ছে
+      _roundsWithoutWin++;
+      _showSoloPopup = true;
+      _popupIsWin = false;
+      _popupTitle = "😔 TRY AGAIN";
+      _popupSubTitle =
+          "${winningOption['icon']} ${winningOption['name']} (x${winningOption['multiplier']})";
+      _popupAmountText = "Better luck next round!";
+    } else {
+      _showSoloPopup = false;
     }
 
-    // উইনার পপআপ সবার জন্য সিঙ্ক রাখা
-    try {
-      DocumentReference roomRef = FirebaseFirestore.instance.collection('game_rooms').doc(widget.roomId);
-      DocumentSnapshot roomSnap = await roomRef.get();
-      
-      bool alreadyShown = roomSnap.exists ? (roomSnap.get('showWinnerPopup') ?? false) : false;
+    if (!mounted) return;
+    setState(() {
+      isSpinning = false;
+      gameState = 'result';
+      lastResultIcon = winningOption['icon'];
+      recentResults = [
+        winningOption['icon'],
+        ...recentResults.take(7),
+      ];
+      myCurrentBets.clear();
+      globalTotalBets.clear();
+    });
 
-      if (!alreadyShown && userBetOnWinner > 0) {
-        DocumentReference userRef = await _getResolvedUserRef();
-        DocumentSnapshot userDoc = await userRef.get();
-
-        String currentUserName = "Winner";
-        String currentUserPic = "";
-        String currentUserId = effectiveMyID;
-
-        if (userDoc.exists) {
-          var userData = userDoc.data() as Map<String, dynamic>?;
-          if (userData != null) {
-            currentUserName = userData['name'] ?? 'Winner';
-            currentUserPic = userData['profilePic'] ?? '';
-          }
-        }
-
-        int winAmount = userBetOnWinner * (winningOption['multiplier'] as int);
-
-        await roomRef.set({
-          'showWinnerPopup': true,
-          'winnerUid': currentUserId,
-          'winnerName': currentUserName,
-          'winnerImage': currentUserPic,
-          'winningAmount': winAmount,
-          'winningIconName': winningOption['name'],
-          'winningMultiplier': winningOption['multiplier'],
-          'state': 'result_popup',
-        }, SetOptions(merge: true));
-      }
-    } catch (e) {
-      debugPrint("Error saving winner to room: $e");
-    }
-
-    await _clearUserBets();
-
-    // ৫ সেকেন্ড পর রুম রিসেট করা
-    await Future.delayed(const Duration(seconds: 5));
-
-    try {
-      await FirebaseFirestore.instance
-          .collection('game_rooms')
-          .doc(widget.roomId)
-          .set({
-        'state': 'waiting',
-        'countdown': 20,
-        'winningOptionId': null,
-        'showWinnerPopup': false,
-        'winnerUid': null,
-        'winnerName': null,
-        'winnerImage': null,
-        'winningAmount': 0,
-        'winningIconName': null,
-        'winningMultiplier': null,
-        'bets': {},
-      }, SetOptions(merge: true));
-    } catch (e) {
-      debugPrint("Reset room error: $e");
+    await Future.delayed(const Duration(seconds: 3));
+    if (mounted) {
+      _startSoloRoundLoop();
     }
   }
   Future<void> _awardUserWinnings(int winAmount) async {
+    if (winAmount <= 0) return;
     try {
       await FirebaseFirestore.instance.runTransaction((transaction) async {
         DocumentReference targetRef = await _getResolvedUserRef(transaction);
@@ -545,60 +374,20 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
 
         if (!userSnapshot.exists) return;
         int currentDiamonds = userSnapshot.get('diamonds') ?? 0;
-        transaction
-            .update(targetRef, {'diamonds': currentDiamonds + winAmount});
+        int updatedDiamonds = currentDiamonds + winAmount;
+        transaction.update(targetRef, {'diamonds': updatedDiamonds});
+
+        if (mounted) {
+          setState(() {
+            userDiamonds = updatedDiamonds;
+          });
+        }
       });
-      _fetchUserData();
     } catch (e) {
-      print("Award error: $e");
+      debugPrint("Award error: $e");
     }
   }
 
-// রাউন্ড শেষে বেট ডাটা মুছে ফেলা
-  Future<void> _clearUserBets() async {
-    try {
-      DocumentReference userRef = await _getResolvedUserRef();
-      String targetDocId = userRef.id;
-
-      await FirebaseFirestore.instance
-          .collection('rooms')
-          .doc(widget.roomId)
-          .collection('game_bets')
-          .doc(targetDocId)
-          .delete();
-
-      if (AppData.myID.isNotEmpty && AppData.myID != targetDocId) {
-        await FirebaseFirestore.instance
-            .collection('rooms')
-            .doc(widget.roomId)
-            .collection('game_bets')
-            .doc(AppData.myID)
-            .delete();
-      }
-
-      String authUid = _auth.currentUser?.uid ?? '';
-      if (authUid.isNotEmpty &&
-          authUid != targetDocId &&
-          authUid != AppData.myID) {
-        await FirebaseFirestore.instance
-            .collection('rooms')
-            .doc(widget.roomId)
-            .collection('game_bets')
-            .doc(authUid)
-            .delete();
-      }
-
-      if (mounted) {
-        setState(() {
-          myCurrentBets.clear();
-        });
-      }
-    } catch (e) {
-      debugPrint("Clear bet error: $e");
-    }
-  }
-
-// সঠিক ইউজার ডকুমেন্ট রেফারেন্স খোঁজার সেন্ট্রালাইজড হেল্পার মেথড
   Future<DocumentReference> _getResolvedUserRef(
       [Transaction? transaction]) async {
     if (_cachedUserDocRef != null) {
@@ -668,99 +457,10 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
         }
       }
     } catch (e) {
-      print("--- [DEBUG] Error fetching user data: $e ---");
+      debugPrint("Error fetching user data: $e");
     }
   }
 
-  Widget _buildPopupWidget(String name, String imageUrl, int amount,
-      String iconName, int multiplier) {
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        color: Colors.black54,
-        child: Center(
-          child: Container(
-            width: 300,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A1B5E),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.amber, width: 3),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.amberAccent,
-                  blurRadius: 20,
-                  spreadRadius: 2,
-                )
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  "🎉 WINNER 🎉",
-                  style: TextStyle(
-                    color: Colors.amberAccent,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 15),
-                CircleAvatar(
-                  radius: 40,
-                  backgroundColor: Colors.amber,
-                  backgroundImage:
-                      (imageUrl.isNotEmpty && imageUrl.startsWith('http'))
-                          ? NetworkImage(imageUrl)
-                          : null,
-                  child: (imageUrl.isEmpty || !imageUrl.startsWith('http'))
-                      ? const Icon(Icons.person, size: 45, color: Colors.white)
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 10),
-                // পুরোনো পপ-আপ থেকে আনা উইনিং আইকন ও মাল্টিপ্লায়ার ইনফো (ডায়মন্ডের উপরে)
-                if (iconName.isNotEmpty)
-                  Text(
-                    "Winner Icon: $iconName (x$multiplier)",
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                const SizedBox(height: 8),
-                Text(
-                  amount > 0 ? "Won +$amount 💎" : "Better luck next time!",
-                  style: TextStyle(
-                    color:
-                        amount > 0 ? Colors.greenAccent : Colors.orangeAccent,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-// [ফিক্সড]: হাই-স্পিড বেট প্লে ফাংশন (ট্রানজেকশন মুক্ত, কোনো ক্লিক ড্রপ বা গায়েব হবে না)
   void placeBet(String optionId) async {
     if (gameState != 'waiting' || isSpinning) return;
 
@@ -774,71 +474,122 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
       return;
     }
 
-    // ১. প্রথমে লোকালি ইনস্ট্যান্ট আপডেট যাতে কোনো ল্যাগ বা ডিলে না করে
+    int previousDiamonds = userDiamonds;
+    int previousOptionBet = myCurrentBets[optionId] ?? 0;
+
     setState(() {
       userDiamonds -= selectedChip;
-      myCurrentBets[optionId] = (myCurrentBets[optionId] ?? 0) + selectedChip;
+      myCurrentBets[optionId] = previousOptionBet + selectedChip;
+      globalTotalBets[optionId] =
+          (globalTotalBets[optionId] ?? 0) + selectedChip;
+      _sessionTotalBet += selectedChip;
     });
 
     try {
-      DocumentReference betRef = FirebaseFirestore.instance
-          .collection('rooms')
-          .doc(widget.roomId)
-          .collection('game_bets')
-          .doc(myId);
-
-      DocumentReference globalRoomRef = FirebaseFirestore.instance
-          .collection('game_rooms')
-          .doc(widget.roomId);
-
-      // ২. ইউজারের ডায়মন্ড মাইনাস করার জন্য আলাদা সেফ আপডেট
       DocumentReference targetUserRef = await _getResolvedUserRef(null);
-      
-      // ফায়ারবেসে সরাসরি নিরাপদ মার্জ এবং ইনক্রিমেন্ট ব্যবহার করা (কোনো ট্রানজেকশন লক ছাড়াই সুপার ফাস্ট)
-      FirebaseFirestore.instance.runTransaction((tx) async {
+
+      await FirebaseFirestore.instance.runTransaction((tx) async {
         DocumentSnapshot userSnap = await tx.get(targetUserRef);
-        int currentDiamonds = userSnap.exists ? (userSnap.get('diamonds') ?? 0) : userDiamonds;
-        
-        if (currentDiamonds >= selectedChip) {
-          tx.update(targetUserRef, {'diamonds': currentDiamonds - selectedChip});
+        int currentDiamonds = userSnap.exists
+            ? (userSnap.get('diamonds') ?? 0)
+            : previousDiamonds;
+
+        if (currentDiamonds < selectedChip) {
+          throw Exception("Insufficient diamonds in DB");
+        }
+
+        int newDiamonds = currentDiamonds - selectedChip;
+        tx.update(targetUserRef, {'diamonds': newDiamonds});
+
+        if (mounted) {
+          setState(() {
+            userDiamonds = newDiamonds;
+          });
         }
       });
-
-      // ইউজারের নিজস্ব বেট ডকুমেন্টে সরাসরি ভ্যালু আপডেট (Merge ব্যবহার করায় আগের ক্লিক মুছবে না)
-      betRef.set({
-        optionId: FieldValue.increment(selectedChip),
-      }, SetOptions(merge: true));
-
-      // গেম রুমের গ্লোবাল বেটেও একইভাবে যোগ করা
-      globalRoomRef.set({
-        'bets': {
-          optionId: FieldValue.increment(selectedChip),
-        }
-      }, SetOptions(merge: true));
-
     } catch (e) {
       debugPrint("Bet error: $e");
-      // নেটওয়ার্ক সমস্যা বা এরর হলে লোকাল ডায়মন্ড ও বেট রিভার্ট করা
       if (mounted) {
         setState(() {
-          userDiamonds += selectedChip;
-          myCurrentBets[optionId] = (myCurrentBets[optionId] ?? selectedChip) - selectedChip;
-          if (myCurrentBets[optionId]! <= 0) {
+          userDiamonds = previousDiamonds;
+          _sessionTotalBet = max(0, _sessionTotalBet - selectedChip);
+          if (previousOptionBet > 0) {
+            myCurrentBets[optionId] = previousOptionBet;
+            globalTotalBets[optionId] = previousOptionBet;
+          } else {
             myCurrentBets.remove(optionId);
+            globalTotalBets.remove(optionId);
           }
         });
       }
     }
   }
- 
+
   @override
   void dispose() {
-    _roomSubscription?.cancel();
+    _roundTimer?.cancel();
     _spinAudioPlayer.dispose();
     _bettingAudioPlayer.dispose();
     _wheelController.dispose();
-    _activeSyncTimer?.cancel();
     super.dispose();
+  }
+
+  Widget _buildSoloResultPopupCard() {
+    return Material(
+      color: Colors.transparent,
+      child: Center(
+        child: Container(
+          width: 280,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2A1B5E).withOpacity(0.95),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: _popupIsWin ? Colors.amber : Colors.white38,
+              width: 2.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: _popupIsWin ? Colors.amberAccent : Colors.black54,
+                blurRadius: 16,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _popupTitle,
+                style: TextStyle(
+                  color: _popupIsWin ? Colors.amberAccent : Colors.white70,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _popupSubTitle,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _popupAmountText,
+                style: TextStyle(
+                  color: _popupIsWin ? Colors.greenAccent : Colors.orangeAccent,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -857,14 +608,14 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
             ),
-            child: Lottie.network(
-              'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/animated_background.json',
+            child: Lottie.asset(
+              'assets/images/animated_background.json', // <-- এখানে আপনার আসল asset path বসান
               fit: BoxFit.cover,
             ),
           ),
         ),
 
-        // ২. মূল গেম কন্টেইনার (নিচের দিকে ফিক্সড করার জন্য Positioned ব্যবহার করা হয়েছে)
+        // মূল গেম কন্টেইনার (ব্যাকগ্রাউন্ড লটি পরিষ্কার দেখা যাওয়ার জন্য হালকা স্বচ্ছ রঙ)
         Positioned(
           bottom: 0,
           left: 0,
@@ -872,7 +623,7 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
           child: Container(
             height: size.height * 0.58,
             decoration: BoxDecoration(
-              color: const Color(0xFF1A103C).withOpacity(0.85),
+              color: const Color(0xFF1A103C).withOpacity(0.32),
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(24),
                 topRight: Radius.circular(24),
@@ -882,70 +633,114 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
             ),
             child: Column(
               children: [
-                // টপ বার: নাম, সাউন্ড বাটন ও ডায়মন্ড
+                // টপ বার: বামে সাউন্ড বাটন, ডানে সুন্দর ডিজাইনের ডায়মন্ড ব্যাজ ও ক্লোজ বাটন
                 Padding(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Text(
-                            "👑Dongi Baba",
-                            style: TextStyle(
-                                color: Colors.amberAccent,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                isSoundOn = !isSoundOn;
-                                if (!isSoundOn) {
-                                  _bettingAudioPlayer.stop();
-                                  _spinAudioPlayer.stop();
-                                }
-                              });
-                            },
-                            child: Icon(
-                              isSoundOn ? Icons.volume_up : Icons.volume_off,
-                              color: Colors.white70,
-                              size: 20,
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            isSoundOn = !isSoundOn;
+                            if (!isSoundOn) {
+                              _bettingAudioPlayer.stop();
+                              _spinAudioPlayer.stop();
+                            }
+                          });
+                        },
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.55),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSoundOn
+                                  ? Colors.amberAccent
+                                  : Colors.white30,
+                              width: 1.5,
                             ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: isSoundOn
+                                    ? Colors.amber.withOpacity(0.35)
+                                    : Colors.black38,
+                                blurRadius: 6,
+                              ),
+                            ],
                           ),
-                        ],
+                          child: Icon(
+                            isSoundOn ? Icons.volume_up : Icons.volume_off,
+                            color:
+                                isSoundOn ? Colors.amberAccent : Colors.white54,
+                            size: 18,
+                          ),
+                        ),
                       ),
                       Row(
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
+                                horizontal: 12, vertical: 5),
                             decoration: BoxDecoration(
-                              color: Colors.black45,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.cyanAccent),
+                              gradient: LinearGradient(
+                                colors: [
+                                  const Color(0xFF2B145C).withOpacity(0.88),
+                                  const Color(0xFF0E2A47).withOpacity(0.88),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: Colors.cyanAccent.withOpacity(0.9),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.cyanAccent.withOpacity(0.35),
+                                  blurRadius: 8,
+                                  spreadRadius: 1,
+                                ),
+                              ],
                             ),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text("💎 ",
-                                    style: TextStyle(fontSize: 12)),
+                                const Text(
+                                  "💎",
+                                  style: TextStyle(fontSize: 14),
+                                ),
+                                const SizedBox(width: 6),
                                 Text(
                                   "$userDiamonds",
                                   style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13),
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13.5,
+                                    letterSpacing: 0.4,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.close,
-                                color: Colors.white, size: 20),
-                            onPressed: () => Navigator.pop(context),
+                          GestureDetector(
+                            onTap: () => Navigator.pop(context),
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.55),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white24),
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1019,7 +814,7 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
                         ),
                       ),
 
-                      // চারপাশের ৮টি অপশন আইকন ও টোটাল ডায়মন্ড বেট কাউন্ট
+                      // চারপাশের ৮টি অপশন আইকন ও নিজের ডায়মন্ড বেট কাউন্ট
                       ...List.generate(betOptions.length, (index) {
                         final angle = (index * 2 * pi) / betOptions.length;
                         final radius = 105.0;
@@ -1032,9 +827,6 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
                         bool isScanning = scanningIndex == index;
                         bool isWinningItem =
                             winningOptionId == option['id'] && isFlashing;
-
-                        int totalOptionBets =
-                            totalBetsPerOption[option['id']] ?? 0;
 
                         return Transform.translate(
                           offset: Offset(x, y),
@@ -1098,16 +890,6 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold),
                                       ),
-                                      if (totalOptionBets > 0)
-                                        Text(
-                                          totalOptionBets >= 1000
-                                              ? "${(totalOptionBets / 1000).toStringAsFixed(totalOptionBets >= 10000 ? 0 : 1)}K"
-                                              : "$totalOptionBets",
-                                          style: const TextStyle(
-                                              color: Colors.greenAccent,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.bold),
-                                        ),
                                     ],
                                   ),
                                 ),
@@ -1144,7 +926,7 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
                   ),
                 ),
 
-                // লাস্ট রেজাল্ট বার
+                // লাস্ট রেজাল্ট বার (লোকাল recentResults থেকে)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1165,44 +947,20 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
                       Expanded(
                         child: SizedBox(
                           height: 24,
-                          child: StreamBuilder<QuerySnapshot>(
-                            stream: FirebaseFirestore.instance
-                                .collection('game_rooms')
-                                .doc(widget.roomId)
-                                .collection('history')
-                                .orderBy('timestamp', descending: true)
-                                .limit(10)
-                                .snapshots(),
-                            builder: (context, snapshot) {
-                              if (!snapshot.hasData) return const SizedBox();
-
-                              var historyDocs = snapshot.data!.docs;
-
-                              return ListView.builder(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: historyDocs.length,
-                                itemBuilder: (context, index) {
-                                  var data = historyDocs[index].data()
-                                      as Map<String, dynamic>;
-                                  String winId = data['winningOptionId'] ?? '';
-
-                                  var matchedOption = betOptions.firstWhere(
-                                    (opt) => opt['id'] == winId,
-                                    orElse: () => betOptions[0],
-                                  );
-
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 3),
-                                    child: CircleAvatar(
-                                      radius: 11,
-                                      backgroundColor:
-                                          Colors.amber.withOpacity(0.2),
-                                      child: Text(matchedOption['icon'],
-                                          style: const TextStyle(fontSize: 12)),
-                                    ),
-                                  );
-                                },
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: recentResults.length,
+                            itemBuilder: (context, index) {
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 3),
+                                child: CircleAvatar(
+                                  radius: 11,
+                                  backgroundColor:
+                                      Colors.amber.withOpacity(0.2),
+                                  child: Text(recentResults[index],
+                                      style: const TextStyle(fontSize: 12)),
+                                ),
                               );
                             },
                           ),
@@ -1263,77 +1021,41 @@ Future<void> _executeClientSpinSequence(String? serverWinner) async {
           ),
         ),
 
-        // ৩. উইনিং পপ-আপ স্ট্রিমবিল্ডার (যেটি এখন শুধুমাত্র গেম স্ক্রিনের ওপরের খালি হাফ স্কিনে দেখাবে)
-       // ৩. উইনিং পপ-আপ স্ট্রিমবিল্ডার (রুমের সবার জন্য দৃশ্যমান)
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: size.height * (1.0 - 0.58),
-          child: StreamBuilder<DocumentSnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('game_rooms')
-                .doc(widget.roomId)
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData || !snapshot.data!.exists) {
-                return const SizedBox.shrink();
-              }
-
-              var roomData = snapshot.data!.data() as Map<String, dynamic>?;
-              if (roomData == null) return const SizedBox.shrink();
-
-              bool showWinnerPopup = roomData['showWinnerPopup'] ?? false;
-              if (!showWinnerPopup) return const SizedBox.shrink();
-
-              String winnerUid = roomData['winnerUid'] ?? '';
-              int winningAmount = roomData['winningAmount'] ?? 0;
-              String directName = roomData['winnerName'] ?? '';
-              String directImage = roomData['winnerImage'] ?? '';
-
-              String iconName = roomData['winningIconName'] ?? '';
-              int multiplier = roomData['winningMultiplier'] ?? 1;
-
-
-              if (winnerUid.isEmpty && directName.isNotEmpty) {
-                return Center(
-                  child: _buildPopupWidget(directName, directImage,
-                      winningAmount, iconName, multiplier),
-                );
-              }
-
-              return FutureBuilder<DocumentSnapshot>(
-                future: winnerUid.isNotEmpty
-                    ? FirebaseFirestore.instance
-                        .collection('users')
-                        .doc(winnerUid)
-                        .get()
-                    : Future.value(null),
-                builder: (context, userSnapshot) {
-                  String winnerName =
-                      directName.isEmpty ? 'Winner' : directName;
-                  String winnerImage = directImage;
-
-                  if (userSnapshot.hasData &&
-                      userSnapshot.data != null &&
-                      userSnapshot.data!.exists) {
-                    var userData =
-                        userSnapshot.data!.data() as Map<String, dynamic>?;
-                    if (userData != null) {
-                      winnerName = userData['name'] ?? winnerName;
-                      winnerImage = userData['profilePic'] ?? winnerImage;
-                    }
-                  }
-
-                  return Center(
-                    child: _buildPopupWidget(winnerName, winnerImage,
-                        winningAmount, iconName, multiplier),
-                  );
-                },
-              );
-            },
+        // গেম কার্ডের ঠিক উপরের বর্ডার ঘেঁষে মাঝামাঝি লোগো (GIF) - ডানে-বামে চওড়া
+        if (!_showSoloPopup)
+          Positioned(
+            top: size.height * 0.18,
+            left: 0,
+            right: 0,
+            height: size.height * 0.35,
+            child: IgnorePointer(
+              child: Center(
+                child: SizedBox(
+                  width: size.width * 0.85,
+                  height: size.height * 0.35,
+                  child: Image.asset(
+                    'assets/images/dongi_baba_logo.gif',
+                    width: size.width * 0.85,
+                    height: size.height * 0.35,
+                    fit: BoxFit.fill,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
+
+        // ওপরের খালি অংশে শুধু নিজের জেতা/হারার পপ-আপ
+        if (_showSoloPopup)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: size.height * (1.0 - 0.58),
+            child: _buildSoloResultPopupCard(),
+          ),
       ],
     );
   }

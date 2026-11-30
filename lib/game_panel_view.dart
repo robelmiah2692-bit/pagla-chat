@@ -27,7 +27,7 @@ class _GamePanelViewState extends State<GamePanelView> {
   String? selectedGame;
   int userBalance = 0;
   Map<String, dynamic> _currentUserData = {}; // 👈 এই লাইনটি যোগ করুন
-  int betAmount = 100;
+  int betAmount = 5;
   String gameState = "WAITING";
   List<Map<dynamic, dynamic>> luckyBets = [];
 
@@ -224,7 +224,7 @@ class _GamePanelViewState extends State<GamePanelView> {
         children: [
           IconButton(
             onPressed: () =>
-                setState(() => betAmount = max(100, betAmount - 100)),
+                setState(() => betAmount = max(5, betAmount - 5)),
             icon: const Icon(Icons.remove_circle_outline,
                 color: Colors.redAccent, size: 26),
           ),
@@ -234,7 +234,7 @@ class _GamePanelViewState extends State<GamePanelView> {
                   fontSize: 16,
                   fontWeight: FontWeight.bold)),
           IconButton(
-            onPressed: () => setState(() => betAmount += 100),
+            onPressed: () => setState(() => betAmount += 5),
             icon: const Icon(Icons.add_circle_outline,
                 color: Colors.greenAccent, size: 26),
           ),

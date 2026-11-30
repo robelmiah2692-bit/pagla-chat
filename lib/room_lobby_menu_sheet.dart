@@ -5,13 +5,15 @@ class RoomLobbyMenuSheet extends StatelessWidget {
   final VoidCallback onGiftToolsTap;
   final VoidCallback onGamesTap;
   final VoidCallback onSoundEffectTap; // 👈 ১. নতুন সাউন্ড ইফেক্ট কলব্যাক যোগ করা হলো
+  final VoidCallback? onLucky77Tap; // 👈 নতুন ৭৭ বাটনের কলব্যাক (অপশনাল, পুরাতন কলগুলোতে সমস্যা হবে না)
 
   const RoomLobbyMenuSheet({
     Key? key,
     required this.onMusicTap,
     required this.onGiftToolsTap,
     required this.onGamesTap,
-    required this.onSoundEffectTap, // 👈 ২. কনস্ট্রাক্টরে রিকোয়ার্ড করা হলো
+    required this.onSoundEffectTap, // 👈 ২. কনস্ট্রাক্টরে রিকোয়ার্ড করা হলো
+    this.onLucky77Tap,
   }) : super(key: key);
 
   @override
@@ -89,6 +91,64 @@ class RoomLobbyMenuSheet extends StatelessWidget {
                   Navigator.pop(context);
                   onSoundEffectTap();
                 },
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          // 👇 নিচের সারিতে নতুন ৭৭ বাটন
+          Row(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              const SizedBox(width: 14),
+              GestureDetector(
+                onTap: () {
+                  Navigator.pop(context);
+                  if (onLucky77Tap != null) {
+                    onLucky77Tap!();
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2B0D4E),
+                        shape: BoxShape.circle,
+                        border:
+                            Border.all(color: Colors.amberAccent, width: 2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.amberAccent.withOpacity(0.35),
+                            blurRadius: 8,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                     child: ClipOval(
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Image.asset(
+                            'assets/images/Lucky_777.webp',
+                            width: double.infinity,
+                            height: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      "LUCKY",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

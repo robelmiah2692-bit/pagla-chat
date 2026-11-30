@@ -25,6 +25,7 @@ import 'package:pagla_chat/chat_screen.dart';
 import 'package:pagla_chat/donggi_baba_game.dart';
 import 'package:pagla_chat/full_screen_image_viewer.dart';
 import 'package:pagla_chat/level_image_config.dart';
+import 'package:pagla_chat/lucky_77_game_widget.dart';
 import 'package:pagla_chat/moving_banner_widget.dart';
 
 import 'package:pagla_chat/pk_manager.dart';
@@ -218,6 +219,7 @@ class _VoiceRoomState extends State<VoiceRoom>
   DateTime? _roomEntryTime;
   bool _isTrackingTime = false;
   String? _currentPlayingSoundName;
+  bool isLucky77Open = false;
   @override
   void initState() {
     super.initState();
@@ -2822,7 +2824,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                         context: context,
                         backgroundColor: Colors.transparent,
                         isScrollControlled: true,
-                        builder: (context) => RoomLobbyMenuSheet(
+                        builder: (sheetContext) => RoomLobbyMenuSheet(
                           onMusicTap: () {
                             showModalBottomSheet(
                               context: context,
@@ -2899,6 +2901,14 @@ class _VoiceRoomState extends State<VoiceRoom>
                           // 👈 ঠিক এই জায়গাটিতে সাউন্ড ইফেক্ট কলব্যাকটি বসিয়ে দেওয়া হলো:
                           onSoundEffectTap: () {
                             _openSoundEffectMenu();
+                          },
+                          // 🔥 নতুন Lucky 77 বাটন কলব্যাক (ডাবল pop বাদ দেওয়া হয়েছে)
+                          onLucky77Tap: () {
+                            if (mounted) {
+                              setState(() {
+                                isLucky77Open = true;
+                              });
+                            }
                           },
                         ),
                       );
@@ -3319,6 +3329,19 @@ class _VoiceRoomState extends State<VoiceRoom>
                     },
                   ),
                 _buildStreamEmojiAnimations(),
+                if (isLucky77Open)
+                  Positioned.fill(
+                    child: Lucky77GameWidget(
+                      roomId: widget.roomId,
+                      onClose: () {
+                        if (mounted) {
+                          setState(() {
+                            isLucky77Open = false;
+                          });
+                        }
+                      },
+                    ),
+                  ),
               ],
             );
           },

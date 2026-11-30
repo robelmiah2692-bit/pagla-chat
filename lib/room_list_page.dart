@@ -33,7 +33,7 @@ class _RoomListPageState extends State<RoomListPage>
   final List<String> defaultRoomImages = [
     "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500",
     "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500",
-    "https://images.unsplash.com/photo-1514525253361-bee87187046c?w=500",
+    
   ];
   final PageController _pageController = PageController();
   Timer? _timer;
