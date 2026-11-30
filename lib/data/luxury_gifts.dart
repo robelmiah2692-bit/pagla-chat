@@ -1,215 +1,147 @@
 final List<Map<String, dynamic>> luxuryGifts = [
   
  {
-    "id": "gift_699", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/DragonAnimation-3.gif", 
-    "price": 699, 
-    "type": "gift"
+    'id': 'lx1chainse', 
+    'name': 'taigaren ', 
+    'price': 10500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795920749961Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795920749961.mp4', 
+    'type': 'Vediogift'
   },
-  {
-    "id": "gift_799", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Lion_Animated.webp", 
-    "price": 799, 
-    "type": "gift"
-  },
-{
-    "id": "gift_999", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/fairy_girl.webp", 
-    "price": 999, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1099", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Cat-Celebration-1.gif", 
-    "price": 1099, 
-    "type": "gift"
-  },
-{
-    "id": "gift_1299", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/lovely_purple.webp", 
-    "price": 1299, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1199", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/lovely_couple.gif", 
-    "price": 1199, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_699", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/RomanticHeart.gif", 
-    "price": 699, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_499", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/AirplaneFlyby.gif", 
-    "price": 499, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_899", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Magic Burst-2.gif", 
-    "price": 899, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1399", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/romantic_sports.gif", 
-    "price": 1399, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1699", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/AwakeningAnimation-1.gif", 
-    "price": 1699, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1899", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/moon_goddess.gif", 
-    "price": 1899, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1399", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/heart_angel_14.gif", 
-    "price": 1399, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1499", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/love_doggy.gif", 
-    "price": 1499, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1999", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/love_whale_25.gif", 
-    "price": 1999, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_2099", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Magic_Castle.gif", 
-    "price": 2099, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1499", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/RoyalCrown.gif", 
-    "price": 1499, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_899", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/love_potion_20.gif", 
-    "price": 899, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1599", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Love_Rose_Ani.gif", 
-    "price": 1599, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_899", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Heart_Balloon_Ani.gif", 
-    "price": 899, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1130", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Super_Star.gif", 
-    "price": 1130, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_880", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/gift_box.gif", 
-    "price": 880, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1899", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Fire_Phoenix_Animated_Gift.gif", 
-    "price": 1899, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1999", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Royal_Yacht_Animated_Gift.gif", 
-    "price": 1999, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1370", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Love_Perfume.gif", 
-    "price": 1370, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1270", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Magic_Crystal_Heart.gif", 
-    "price": 1270, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1070", 
-    "name": "DragonAnimation-3", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Diamond_Butterfly.gif", 
-    "price": 1070, 
-    "type": "gift"
-  },
-  {
-    "id": "gift_1340", 
-    "name": "Royal_Super_Car_Animated_Gift", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Royal_Super_Car_Animated_Gift.gif", 
-    "price": 1340, 
-    "type": "gift"
-  },
+ 
   
 
+  {
+    'id': 'lx2chainse', 
+    'name': 'chainese love bird ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795922589558Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795922589558.mp4', 
+    'type': 'Vediogift'
+  },
   
+  {
+    'id': 'lx3chainse', 
+    'name': 'chainese love bird ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795923492044Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795923492044.mp4', 
+    'type': 'Vediogift'
+  },
   
+  {
+    'id': 'lx4chainse', 
+    'name': 'chainese love lake ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795924194988Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795924194988.mp4', 
+    'type': 'Vediogift'
+  },
   
+  {
+    'id': 'lx5chainse', 
+    'name': 'chainesekiss ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795925425623Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795925425623.mp4', 
+    'type': 'Vediogift'
+  },
+  {
+    'id': 'lx6chainse', 
+    'name': 'chainesegp ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795921750842Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1795921750842.mp4', 
+    'type': 'Vediogift'
+  },
+  {
+    'id': 'lx7chainse', 
+    'name': 'chainesehunt ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1796002120296Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1796002120296.mp4', 
+    'type': 'Vediogift'
+  },
   
-  
-  
-  
-  
-  
-  
-  
-  
+  {
+    'id': 'lx8chainse', 
+    'name': 'chainese love ', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1796002665452Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1796002665452.mp4', 
+    'type': 'Vediogift'
+  },
+   {
+    'id': 'lx1', 
+    'name': 'royalcar', 
+    'price': 30500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1789989712700Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1789989712700.mp4', 
+    'type': 'Vediogift'
+  },
+ 
+ 
+
+
+ {
+    'id': 'lx12', 
+    'name': 'royaltigar', 
+    'price': 35500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1789992421091Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1789992421091.mp4', 
+    'type': 'vediogift'
+  },
+ {
+    'id': 'lx3', 
+    'name': 'royalDolphin', 
+    'price': 80500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790051784471Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790051784471.mp4', 
+    'type': 'vediogift'
+  },
+ {
+    'id': 'lx4', 
+    'name': 'golddragon', 
+    'price': 85500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790052357253Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790052357253.mp4', 
+    'type': 'vediogift'
+  },
+ 
+ 
+ {
+    'id': 'lx5', 
+    'name': 'kingqwinentry', 
+    'price': 150500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790266052402Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/1790266052402.mp4', 
+    'type': 'vediogift'
+  },
+ 
+ {
+    'id': 'lx6', 
+    'name': 'ballukentry', 
+    'price': 150500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/2026092245Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/2026092245.mp4', 
+    'type': 'vediogift'
+  },
+ {
+    'id': 'lx7', 
+    'name': 'Dragonfir', 
+    'price': 120500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/20260922Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/20260922.mp4', 
+    'type': 'vediogift'
+  },
+ {
+    'id': 'lx8', 
+    'name': 'fararientry', 
+    'price': 130500, 
+    'image': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/2026092232Th.jpg', 
+    'videoUrl': 'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newvediogift/2026092232.mp4', 
+    'type': 'vediogift'
+  },
   
   
   

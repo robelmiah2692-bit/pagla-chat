@@ -220,10 +220,13 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }
   }
 
-  void _startNewRound() {
+ void _startNewRound() {
     _roundTimer?.cancel();
     _roomActivityTimer?.cancel();
     if (!mounted) return;
+
+    const String bettingSoundUrl =
+        "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/slot-machine-coin.mp3";
 
     setState(() {
       _roundCounter++;
@@ -239,6 +242,11 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       _roomPoolBets['777'] = 0;
       _roomPoolBets['Watermelon'] = 0;
     });
+
+    // ১৫ সেকেন্ডের বেটিং টাইম শুরুতেই প্রথমবার সাউন্ড বাজানো (৫ সেকেন্ডের ট্র্যাক)
+    if (_isSoundOn) {
+      _playFx(bettingSoundUrl);
+    }
 
     _bannerController.forward(from: 0.0);
     Future.delayed(const Duration(milliseconds: 1500), () {
@@ -271,6 +279,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       });
     });
 
+    // হুইল ঘোরার আগের ১৫ সেকেন্ডের কাউন্টডাউন টাইমার
     _roundTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -280,6 +289,11 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
 
       if (_countdown > 1) {
         setState(() => _countdown--);
+
+        // ৫ সেকেন্ডের সাউন্ডটি ১০s এবং ৫s-এ আবার বাজিয়ে পুরো ১৫ সেকেন্ড চালু রাখা
+        if (_isSoundOn && (_countdown == 10 || _countdown == 5)) {
+          _playFx(bettingSoundUrl);
+        }
       } else {
         timer.cancel();
         setState(() => _countdown = 0);
@@ -287,7 +301,6 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       }
     });
   }
-
   Future<void> _placeBet(String cardId, {int? customAmount}) async {
     if (_isSpinning || _countdown <= 1) return;
     final amount = customAmount ?? _selectedChip;
