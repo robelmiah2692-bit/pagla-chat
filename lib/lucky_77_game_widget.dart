@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:pagla_chat/lucky77_top_winners_sheet.dart';
 import 'package:pagla_chat/main.dart';
+import 'package:flutter/services.dart';
 
 class Lucky77GameWidget extends StatefulWidget {
   final String roomId;
@@ -46,13 +49,13 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
   final List<int> _chipValues = [10, 100, 1000, 10000, 50000];
   List<dynamic> _lastRoundBets = [];
 
-  // ৩টি প্রধান বেটিং কার্ড (ভিডিওর মতো Apple x2, 777 x8, Watermelon x2)
- final List<dynamic> _betCards = [
+  // ৩টি প্রধান বেটিং কার্ড (নিজের ডিজাইন করা ছবি সহ)
+  final List<dynamic> _betCards = [
     {
       'id': 'Apple',
       'label': 'Apple',
       'mult': 2,
-      'icon': '🍎',
+      'asset': 'assets/images/apple.webp',
       'badge': 'UP!',
       'accent': Colors.redAccent,
     },
@@ -60,7 +63,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       'id': '777',
       'label': '777',
       'mult': 8,
-      'icon': '7️⃣',
+      'asset': 'assets/images/777.webp',
       'badge': null,
       'accent': Colors.amber,
     },
@@ -68,25 +71,60 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       'id': 'Watermelon',
       'label': 'Watermelon',
       'mult': 2,
-      'icon': '🍉',
+      'asset': 'assets/images/watermelon.webp',
       'badge': null,
       'accent': Colors.greenAccent,
     },
   ];
 
-  // হুইলের ৮টি স্লাইস (ভিডিওর মতো Apple, 777, Watermelon, Plum/Grape মিক্স)
- final List<dynamic> _wheelSlices = [
-    {'id': 'Watermelon', 'label': 'Watermelon', 'icon': '🍉', 'mult': 2},
-    {'id': 'Apple', 'label': 'Apple', 'icon': '🍎', 'mult': 2},
-    {'id': 'Watermelon', 'label': 'Watermelon', 'icon': '🍉', 'mult': 2},
-    {'id': 'Apple', 'label': 'Apple', 'icon': '🍎', 'mult': 2},
-    {'id': 'Watermelon', 'label': 'Watermelon', 'icon': '🍉', 'mult': 2},
-    {'id': 'Apple', 'label': 'Apple', 'icon': '🍎', 'mult': 2},
-    {'id': '777', 'label': '777', 'icon': '7️⃣', 'mult': 8},
-    {'id': 'Apple', 'label': 'Apple', 'icon': '🍎', 'mult': 2},
+  // হুইলের ৮টি স্লাইস (নিজের ডিজাইন করা ছবি সহ)
+  final List<dynamic> _wheelSlices = [
+    {
+      'id': 'Watermelon',
+      'label': 'Watermelon',
+      'asset': 'assets/images/watermelon.webp',
+      'mult': 2
+    },
+    {
+      'id': 'Apple',
+      'label': 'Apple',
+      'asset': 'assets/images/apple.webp',
+      'mult': 2
+    },
+    {
+      'id': 'Watermelon',
+      'label': 'Watermelon',
+      'asset': 'assets/images/watermelon.webp',
+      'mult': 2
+    },
+    {
+      'id': 'Apple',
+      'label': 'Apple',
+      'asset': 'assets/images/apple.webp',
+      'mult': 2
+    },
+    {
+      'id': 'Watermelon',
+      'label': 'Watermelon',
+      'asset': 'assets/images/watermelon.webp',
+      'mult': 2
+    },
+    {
+      'id': 'Apple',
+      'label': 'Apple',
+      'asset': 'assets/images/apple.webp',
+      'mult': 2
+    },
+    {'id': '777', 'label': '777', 'asset': 'assets/images/777.webp', 'mult': 8},
+    {
+      'id': 'Apple',
+      'label': 'Apple',
+      'asset': 'assets/images/apple.webp',
+      'mult': 2
+    },
   ];
 
-  // প্রতিটি কার্ডে ইউজারের নিজের বেট ও লাইভ রুম বেট কাউন্টার
+  // প্রতিটি কার্ডে ইউজারের নিজের বেট ও লাইভ রুম বেট কাউন্টার (যেমন আছে তেমনই থাকবে)
   final Map<String, int> _myBets = {
     'Apple': 0,
     '777': 0,
@@ -98,7 +136,17 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     'Watermelon': 0,
   };
 
-  List<String> _recentResults = ['🍉', '🍎', '🍉', '7️⃣', '🍉', '🍎', '🍉', '🍎'];
+  // রিসেন্ট রেজাল্টেও নিজের ছবিগুলো রাখা
+  List<String> _recentResults = [
+    'assets/images/watermelon.webp',
+    'assets/images/apple.webp',
+    'assets/images/watermelon.webp',
+    'assets/images/777.webp',
+    'assets/images/watermelon.webp',
+    'assets/images/apple.webp',
+    'assets/images/watermelon.webp',
+    'assets/images/apple.webp',
+  ];
   List<String> _liveTickerItems = [
     "won 💎 240000",
     "won 💎 100000",
@@ -137,7 +185,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-
+    _loadLucky77Images();
     _loadUserProfile();
     _startNewRound();
   }
@@ -180,11 +228,10 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
           setState(() {
             _userDiamonds =
                 int.tryParse(data?['diamonds']?.toString() ?? '0') ?? 0;
-            _userName = data?['name']?.toString() ??
-                authUser?.displayName ??
-                'Player';
-            _userAvatar = data?['photoUrl']?.toString() ??
-                data?['avatar']?.toString();
+            _userName =
+                data?['name']?.toString() ?? authUser?.displayName ?? 'Player';
+            _userAvatar =
+                data?['photoUrl']?.toString() ?? data?['avatar']?.toString();
           });
         }
       }
@@ -205,7 +252,8 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
         DocumentSnapshot snap = await tx.get(ref);
 
         if (!snap.exists) return;
-        int current = int.tryParse(snap.get('diamonds')?.toString() ?? '0') ?? 0;
+        int current =
+            int.tryParse(snap.get('diamonds')?.toString() ?? '0') ?? 0;
         int updated = max(0, current + delta);
         tx.update(ref, {'diamonds': updated});
 
@@ -220,13 +268,94 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }
   }
 
- void _startNewRound() {
+  ui.Image? _watermelonImg;
+  ui.Image? _appleImg;
+  ui.Image? _lucky777Img;
+  bool _wheelImagesLoaded = false;
+
+  Future<void> _loadLucky77Images() async {
+    try {
+      final wm = await _decodeUiImage('assets/images/watermelon.webp', 120);
+      final ap = await _decodeUiImage('assets/images/apple.webp', 120);
+      final s7 = await _decodeUiImage('assets/images/777.webp', 140);
+      if (!mounted) return;
+      setState(() {
+        _watermelonImg = wm;
+        _appleImg = ap;
+        _lucky777Img = s7;
+        _wheelImagesLoaded = true;
+      });
+    } catch (e) {
+      debugPrint('Wheel image load error: $e');
+    }
+  }
+
+  Future<ui.Image> _decodeUiImage(String path, int targetWidth) async {
+    final ByteData bytes = await rootBundle.load(path);
+    final ui.Codec codec = await ui.instantiateImageCodec(
+      bytes.buffer.asUint8List(),
+      targetWidth: targetWidth,
+    );
+    final ui.FrameInfo frame = await codec.getNextFrame();
+    return frame.image;
+  }
+
+// State ক্লাসে লাস্ট রাউন্ডের টপ উইনার লিস্ট (স্পিন/সেটেলমেন্ট শেষে আপডেট করবেন)
+  List<Lucky77TopWinnerItem> _lastRoundTopWinners = [];
+
+  void _openLastTopWinnersSheet() {
+    final List<String> poolAvatars = [...maleAvatars, ...femaleAvatars];
+
+    // রিয়েল লাস্ট উইনার থাকলে সেগুলো আগে নেওয়া; না থাকলে ডামি/রাউন্ড ডেমো ডাটা বড় থেকে ছোট সাজিয়ে ১০ জন তৈরি করা
+    final List<Lucky77TopWinnerItem> source = _lastRoundTopWinners.isNotEmpty
+        ? _lastRoundTopWinners
+        : List.generate(10, (i) {
+            final List<int> sampleWins = [
+              1000000,
+              450000,
+              250000,
+              150000,
+              100000,
+              80000,
+              60000,
+              50000,
+              30000,
+              20000,
+            ];
+            return Lucky77TopWinnerItem(
+              name: 'Winner ${i + 1}',
+              userId: '${100240 + i * 17 + (_roundCounter % 9)}',
+              avatarUrl: poolAvatars.isNotEmpty
+                  ? poolAvatars[(i + _roundCounter) % poolAvatars.length]
+                  : '',
+              winAmount: sampleWins[i],
+            );
+          });
+
+    showLucky77TopWinnersSheet(
+      context: context,
+      roundNumber: _roundCounter,
+      winners: source,
+      fallbackAvatars: poolAvatars,
+      formatAmount: _formatCompactNumber,
+    );
+  }
+
+  Future<void> _playClockSound() async {
+    if (!_isSoundOn) return;
+    try {
+      await _fxPlayer.stop();
+      await _fxPlayer.setReleaseMode(ReleaseMode.stop);
+      await _fxPlayer.play(AssetSource('sounds/clocksound.mp3'));
+    } catch (e) {
+      debugPrint("Clock sound error: $e");
+    }
+  }
+
+  void _startNewRound() {
     _roundTimer?.cancel();
     _roomActivityTimer?.cancel();
     if (!mounted) return;
-
-    const String bettingSoundUrl =
-        "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/slot-machine-coin.mp3";
 
     setState(() {
       _roundCounter++;
@@ -243,10 +372,8 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       _roomPoolBets['Watermelon'] = 0;
     });
 
-    // ১৫ সেকেন্ডের বেটিং টাইম শুরুতেই প্রথমবার সাউন্ড বাজানো (৫ সেকেন্ডের ট্র্যাক)
-    if (_isSoundOn) {
-      _playFx(bettingSoundUrl);
-    }
+    // ১৫ সেকেন্ডের শুরুতেই (15s) ৭ সেকেন্ডের ঘড়ির সাউন্ড চালু
+    _playClockSound();
 
     _bannerController.forward(from: 0.0);
     Future.delayed(const Duration(milliseconds: 1500), () {
@@ -290,17 +417,19 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       if (_countdown > 1) {
         setState(() => _countdown--);
 
-        // ৫ সেকেন্ডের সাউন্ডটি ১০s এবং ৫s-এ আবার বাজিয়ে পুরো ১৫ সেকেন্ড চালু রাখা
-        if (_isSoundOn && (_countdown == 10 || _countdown == 5)) {
-          _playFx(bettingSoundUrl);
+        // 15s-এ শুরু হওয়া ৭s সাউন্ডের পর 8s ও 2s-এর বদলে 8s ও 1s-এ মিলিয়ে চালানো
+        if (_countdown == 8 || _countdown == 1) {
+          _playClockSound();
         }
       } else {
         timer.cancel();
         setState(() => _countdown = 0);
+        _fxPlayer.stop();
         _executeSpinRound();
       }
     });
   }
+
   Future<void> _placeBet(String cardId, {int? customAmount}) async {
     if (_isSpinning || _countdown <= 1) return;
     final amount = customAmount ?? _selectedChip;
@@ -325,8 +454,10 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       _sessionBet += amount;
     });
 
-    _playFx(
-        "https://www.soundjay.com/buttons/sounds/button-3.mp3");
+    if (_isSoundOn) {
+      await _fxPlayer.play(AssetSource('sounds/clicksound.mp3'));
+    }
+
     await _syncDiamondsDelta(-amount);
   }
 
@@ -350,8 +481,9 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
   /// অ্যাপের ব্যালেন্স ও লাভ ধরে রেখে ডায়নামিক মোডে উইনিং স্লাইস নির্ধারণ
   int _pickBalancedSliceIndex() {
     final rand = Random();
-    int totalMyBet =
-        (_myBets['Apple'] ?? 0) + (_myBets['777'] ?? 0) + (_myBets['Watermelon'] ?? 0);
+    int totalMyBet = (_myBets['Apple'] ?? 0) +
+        (_myBets['777'] ?? 0) +
+        (_myBets['Watermelon'] ?? 0);
 
     if (totalMyBet <= 0) {
       return rand.nextInt(_wheelSlices.length);
@@ -530,8 +662,9 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }
 
     final int myWinBet = _myBets[winningId] ?? 0;
-    final int myTotalBet =
-        (_myBets['Apple'] ?? 0) + (_myBets['777'] ?? 0) + (_myBets['Watermelon'] ?? 0);
+    final int myTotalBet = (_myBets['Apple'] ?? 0) +
+        (_myBets['777'] ?? 0) +
+        (_myBets['Watermelon'] ?? 0);
     int myPayout = 0;
 
     if (myWinBet > 0) {
@@ -541,9 +674,6 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       await _syncDiamondsDelta(myPayout);
       _playFx(
           "https://github.com/robelmiah2692-bit/vip-badges/raw/refs/heads/main/officialall/winlucy.mp3");
-      setState(() {
-        _liveTickerItems = ["won 💎 $myPayout", ..._liveTickerItems.take(4)];
-      });
     } else {
       if (myTotalBet > 0) {
         _lossStreak++;
@@ -579,15 +709,33 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     ];
     ranking.sort((a, b) => (b['win'] as int).compareTo(a['win'] as int));
 
+    final String winAssetPath = (winningSlice['asset'] != null &&
+            winningSlice['asset'].toString().isNotEmpty)
+        ? winningSlice['asset'].toString()
+        : (winningId == 'Watermelon'
+            ? 'assets/images/watermelon.webp'
+            : (winningId == '777'
+                ? 'assets/images/777.webp'
+                : 'assets/images/apple.webp'));
+
+    // ১. হুইল থামার পর ইউজার যেন স্লাইস দেখতে পারে, তাই একটু ডিলে
+    await Future.delayed(const Duration(milliseconds: 1300));
+    if (!mounted) return;
+
+    // ২. এবার রেজাল্ট স্ট্রিপ, টিকার ও সেটেলমেন্ট পপ-আপ দেখানো
     setState(() {
       _recentResults = [
-        winningSlice['icon'].toString(),
-        ..._recentResults.take(7),
+        winAssetPath,
+        ..._recentResults.take(9),
       ];
+      if (myWinBet > 0) {
+        _liveTickerItems = ["won 💎 $myPayout", ..._liveTickerItems.take(4)];
+      }
       _settlementWinners = ranking.take(3).toList();
       _showSettlementPopup = true;
     });
 
+    // ৩. পপ-আপ দেখার সময় দিয়ে নতুন রাউন্ড শুরু
     await Future.delayed(const Duration(seconds: 4));
     if (!mounted) return;
 
@@ -625,7 +773,8 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }
     return "$val";
   }
- // ২০টি রিয়েল অবতার লিস্ট
+
+  // ২০টি রিয়েল অবতার লিস্ট
   final List<String> maleAvatars = [
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/profilepic%20(1).jpg",
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/profilepic%20(2).jpg",
@@ -731,132 +880,186 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     "https://images.pexels.com/photos/1036622/pexels-photo-1036622.jpeg?auto=compress&cs=tinysrgb&w=200&v=16",
     "https://images.pexels.com/photos/1310522/pexels-photo-1310522.jpeg?auto=compress&cs=tinysrgb&w=200&v=20",
   ];
-  @override
+ @override
   Widget build(BuildContext context) {
     final screenH = MediaQuery.of(context).size.height;
+    const String luckyWinAsset = 'assets/images/lucky_win.webp';
+    // নিজের মেইন কার্ড ব্যাকগ্রাউন্ড ইমেজের পাথ এখানে বসান
+    const String mainCardBgAsset = 'assets/images/lgame_bg.webp';
+    final double mainCardHeight = screenH * 0.80;
+    const double bannerHeight = 36;
 
     return Align(
       alignment: Alignment.bottomCenter,
-      child: Container(
-        height: screenH * 0.68,
+      child: SizedBox(
+        height: mainCardHeight + (bannerHeight / 2),
         width: double.infinity,
-        decoration: const BoxDecoration(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF3E117A),
-              Color(0xFF23084A),
-              Color(0xFF14042B),
-            ],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black87,
-              blurRadius: 20,
-              offset: Offset(0, -4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: Stack(
-            children: [
-              // স্পটলাইট / ব্যাকগ্রাউন্ড গ্লো
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 180,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, -0.7),
-                      radius: 1.1,
-                      colors: [
-                        Colors.purpleAccent.withOpacity(0.28),
-                        Colors.transparent,
-                      ],
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            // ১. মেইন বটম কার্ড
+            SizedBox(
+              height: mainCardHeight,
+              width: double.infinity,
+              child: Container(
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black87,
+                      blurRadius: 20,
+                      offset: Offset(0, -4),
                     ),
-                  ),
+                  ],
                 ),
-              ),
+                child: ClipRRect(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
+                  child: Stack(
+                    children: [
+                      // অ্যাসেটে থাকা ব্যাকগ্রাউন্ড ইমেজ
+                      Positioned.fill(
+                        child: Image.asset(
+                          mainCardBgAsset,
+                          fit: BoxFit.fill,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: const Color(0xFF1A0736),
+                          ),
+                        ),
+                      ),
 
-              Column(
-                children: [
-                  _buildTopBar(),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Column(
+                      Column(
                         children: [
-                          _buildWheelStage(),
-                          const SizedBox(height: 0),
-                          _buildRoundCounter(),
-                          const SizedBox(height: 0),
-                          _buildBettingCardsRow(),
-                          const SizedBox(height: 8),
-                          _buildRecentResultsStrip(),
-                          const SizedBox(height: 8),
-                          _buildBottomChipBar(),
-                          const SizedBox(height: 10),
+                          _buildTopBar(),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              child: Column(
+                                children: [
+                                  _buildWheelStage(),
+                                  const SizedBox(height: 0),
+                                  _buildRoundCounter(),
+                                  const SizedBox(height: 0),
+                                  _buildBettingCardsRow(),
+                                  const SizedBox(height: 8),
+                                  _buildRecentResultsStrip(),
+                                  const SizedBox(height: 8),
+                                  _buildBottomChipBar(),
+                                  const SizedBox(height: 10),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-              ),
 
-              // বাম পাশে কিউট মাসকট ব্যাজ
-              Positioned(
-                left: 6,
-                top: 135,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Colors.orangeAccent, Colors.deepOrange],
-                    ),
-                    border: Border.all(color: Colors.amberAccent, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.orange.withOpacity(0.5),
-                        blurRadius: 10,
+                      // বাম পাশে টপ উইনার লিস্ট বাটন (ক্লিক করলে লাস্ট টপ ১০ উইনার লিস্ট খুলবে)
+                      Positioned(
+                        left: 6,
+                        top: 135,
+                        child: GestureDetector(
+                          onTap: _openLastTopWinnersSheet,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFFFFE082),
+                                      Color(0xFFFFB300),
+                                      Color(0xFFE65100),
+                                    ],
+                                  ),
+                                  border: Border.all(
+                                      color: Colors.white, width: 1.6),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.amber.withOpacity(0.55),
+                                      blurRadius: 10,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                ),
+                                child: const Text("👑",
+                                    style: TextStyle(fontSize: 20)),
+                              ),
+                              const SizedBox(height: 2),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF230647),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                      color: Colors.amberAccent, width: 0.9),
+                                ),
+                                child: const Text(
+                                  "TOP 10",
+                                  style: TextStyle(
+                                    color: Colors.amberAccent,
+                                    fontSize: 7.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
+
+                      // "The Guessing Begins" ব্যানার
+                      if (_showGuessingBanner) _buildGuessingBanner(),
+
+                      // রাউন্ড শেষে "Settlement" র‍্যাঙ্কিং পপ-আপ
+                      if (_showSettlementPopup) _buildSettlementModal(),
                     ],
                   ),
-                  child: const Text("🐱", style: TextStyle(fontSize: 22)),
                 ),
               ),
+            ),
 
-              // "The Guessing Begins" ব্যানার
-              if (_showGuessingBanner) _buildGuessingBanner(),
-
-              // রাউন্ড শেষে "Settlement" র‍্যাঙ্কিং পপ-আপ
-              if (_showSettlementPopup) _buildSettlementModal(),
-            ],
-          ),
+            // ২. মেইন কার্ডের বাইরের ওপরে মাঝামাঝি ব্যানার/টাইটেল ইমেজ
+            Positioned(
+              top: 0,
+              child: IgnorePointer(
+                child: Image.asset(
+                  luckyWinAsset,
+                  height: bannerHeight,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
-
   Widget _buildTopBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // ডায়মন্ড ব্যালেন্স ব্যাজ
+          // ডায়মন্ড ব্যালেন্স ব্যাজ
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: const Color(0xFF1A0736),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.amber.withOpacity(0.7), width: 1.2),
+              border:
+                  Border.all(color: Colors.amber.withOpacity(0.7), width: 1.2),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -875,37 +1078,76 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
             ),
           ),
 
-          // টাইটেল
-          const Text(
-            "LUCKY WIN",
-            style: TextStyle(
-              color: Colors.amberAccent,
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
-              letterSpacing: 1.2,
-            ),
-          ),
-
-          // সাউন্ড ও ক্লোজ বাটন
+          // সাউন্ড ও ক্লোজ (X) বাটন — মিক্স কালার ৩ডি লুক
           Row(
             children: [
+              // সাউন্ড বাটন (গোল্ডেন + পার্পল মিক্স ৩ডি)
               GestureDetector(
                 onTap: () => setState(() => _isSoundOn = !_isSoundOn),
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.12),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.amber.withOpacity(0.5)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: _isSoundOn
+                          ? [
+                              const Color(0xFFFFE082),
+                              const Color(0xFFFF9800),
+                              const Color(0xFF7B1FA2),
+                            ]
+                          : [
+                              const Color(0xFF7E57C2),
+                              const Color(0xFF311B92),
+                            ],
+                    ),
+                    border: Border.all(
+                      color: const Color(0xFFFFD54F),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.75),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                      if (_isSoundOn)
+                        BoxShadow(
+                          color: Colors.amber.withOpacity(0.45),
+                          blurRadius: 8,
+                          spreadRadius: 0.5,
+                        ),
+                    ],
                   ),
-                  child: Icon(
-                    _isSoundOn ? Icons.volume_up : Icons.volume_off,
-                    color: Colors.amberAccent,
-                    size: 16,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF1A0736).withOpacity(0.55),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.35),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Icon(
+                      _isSoundOn ? Icons.volume_up : Icons.volume_off,
+                      color: _isSoundOn
+                          ? const Color(0xFFFFE082)
+                          : Colors.white70,
+                      size: 15,
+                    ),
                   ),
                 ),
               ),
+
               const SizedBox(width: 8),
+
+              // ক্লোজ (X) বাটন (ক্রিমসন/পিঙ্ক + গোল্ডেন মিক্স ৩ডি)
               GestureDetector(
                 onTap: () {
                   if (widget.onClose != null) {
@@ -915,15 +1157,54 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.all(5),
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.12),
                     shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFFF5252),
+                        Color(0xFFC2185B),
+                        Color(0xFF4A148C),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: const Color(0xFFFFD54F),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.75),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                      BoxShadow(
+                        color: Colors.pinkAccent.withOpacity(0.35),
+                        blurRadius: 8,
+                        spreadRadius: 0.5,
+                      ),
+                    ],
                   ),
-                  child: const Icon(
-                    Icons.close,
-                    color: Colors.white70,
-                    size: 16,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF1A0736).withOpacity(0.55),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.35),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 15,
+                    ),
                   ),
                 ),
               ),
@@ -933,16 +1214,22 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       ),
     );
   }
-
- Widget _buildWheelStage() {
-    const double wheelSize = 195;
+  Widget _buildWheelStage() {
+    final double screenW = MediaQuery.of(context).size.width;
+    // ছবির অনুপাত অনুযায়ী বড় হুইল সাইজ (ছোট-বড় সব স্ক্রিনে ব্যালেন্সড থাকবে)
+    final double wheelSize = (screenW * 0.70).clamp(225.0, 275.0);
+    // রিংয়ের পুরুত্ব/বাইরের ফ্রেম অনুযায়ী সামান্য বড় সাইজ
+    final double ringSize = wheelSize + 26;
+    const String wheelRingAsset = 'assets/images/wheel_outer_ring.webp';
 
     return SizedBox(
-      height: wheelSize + 18,
+      height: ringSize + 10,
+      width: double.infinity,
       child: Stack(
         alignment: Alignment.center,
+        clipBehavior: Clip.none,
         children: [
-          // বাইরের সোনালি রিং ও হুইল
+          // ১. ঘূর্ণায়মান হুইল
           AnimatedBuilder(
             animation: _wheelAnimation,
             builder: (context, child) {
@@ -951,30 +1238,43 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
                 child: child,
               );
             },
-            child: Container(
+            child: SizedBox(
               width: wheelSize,
               height: wheelSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFFFD54F), width: 5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.amber.withOpacity(0.35),
-                    blurRadius: 16,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
               child: CustomPaint(
-                painter: _Lucky77WheelPainter(_wheelSlices),
+                painter: _Lucky77WheelPainter(
+                  _wheelSlices,
+                  watermelonImg: _watermelonImg,
+                  appleImg: _appleImg,
+                  lucky777Img: _lucky777Img,
+                  imagesLoaded: _wheelImagesLoaded,
+                ),
               ),
             ),
           ),
 
-          // মাঝখানের গোল্ডেন কাউন্টডাউন বাটন
+          // ২. হুইলের চারপাশের কাস্টম চাকা রিং ডিজাইন (স্থির ফ্রেম হিসেবে)
+          IgnorePointer(
+            child: Image.asset(
+              wheelRingAsset,
+              width: ringSize,
+              height: ringSize,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Container(
+                width: wheelSize,
+                height: wheelSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFFD54F), width: 6),
+                ),
+              ),
+            ),
+          ),
+
+          // ৩. মাঝখানের গোল্ডেন কাউন্টডাউন বাটন
           Container(
-            width: 56,
-            height: 56,
+            width: 60,
+            height: 60,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -987,11 +1287,11 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
                   Color(0xFFE65100),
                 ],
               ),
-              border: Border.all(color: Colors.white, width: 2),
+              border: Border.all(color: Colors.white, width: 2.2),
               boxShadow: const [
                 BoxShadow(
                   color: Colors.black54,
-                  blurRadius: 8,
+                  blurRadius: 10,
                   offset: Offset(0, 3),
                 ),
               ],
@@ -1001,20 +1301,20 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
               style: const TextStyle(
                 color: Color(0xFF4A148C),
                 fontWeight: FontWeight.w900,
-                fontSize: 16,
+                fontSize: 17,
               ),
             ),
           ),
 
-          // ওপরের পয়েন্টার অ্যারো
+          // ৪. ওপরের পয়েন্টার অ্যারো
           Positioned(
             top: 0,
             child: Icon(
               Icons.location_on,
               color: Colors.redAccent,
-              size: 32,
+              size: 34,
               shadows: [
-                Shadow(color: Colors.black.withOpacity(0.8), blurRadius: 6),
+                Shadow(color: Colors.black.withOpacity(0.85), blurRadius: 8),
               ],
             ),
           ),
@@ -1035,7 +1335,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       ),
     );
   }
-  
+
   // Firebase `users` কালেকশন থেকে নিজের `profilePic` আনার হেল্পার (যদি `_userAvatar` খালি থাকে)
   String? _fetchedProfilePic;
   String? _fetchedUserName;
@@ -1101,20 +1401,23 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }();
   }
 
-  Widget _buildBettingCardsRow() {
+ Widget _buildBettingCardsRow() {
     _ensureMyProfileFromFirestore();
 
-    final String myEffectiveName = (_fetchedUserName != null &&
-            _fetchedUserName!.isNotEmpty)
-        ? _fetchedUserName!
-        : ((_userName.toString().isNotEmpty) ? _userName.toString() : 'Me');
+    // নিজের বেটিং কার্ডের ডিজাইন ইমেজের পাথ এখানে বসান
+    const String betCardBgAsset = 'assets/images/bet_card_bg.webp';
 
-    final String myEffectiveAvatar = (_fetchedProfilePic != null &&
-            _fetchedProfilePic!.isNotEmpty)
-        ? _fetchedProfilePic!
-        : ((_userAvatar ?? '').toString().isNotEmpty
-            ? _userAvatar.toString()
-            : (FirebaseAuth.instance.currentUser?.photoURL ?? ''));
+    final String myEffectiveName =
+        (_fetchedUserName != null && _fetchedUserName!.isNotEmpty)
+            ? _fetchedUserName!
+            : ((_userName.toString().isNotEmpty) ? _userName.toString() : 'Me');
+
+    final String myEffectiveAvatar =
+        (_fetchedProfilePic != null && _fetchedProfilePic!.isNotEmpty)
+            ? _fetchedProfilePic!
+            : ((_userAvatar ?? '').toString().isNotEmpty
+                ? _userAvatar.toString()
+                : (FirebaseAuth.instance.currentUser?.photoURL ?? ''));
 
     final List<String> allDummyAvatars = [
       ...maleAvatars,
@@ -1167,6 +1470,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
             final int myBet = _myBets[id] ?? 0;
             final int poolBet = _roomPoolBets[id] ?? 0;
             final String? badge = card['badge']?.toString();
+            final String assetPath = card['asset'].toString();
 
             // ৩ জন প্লেয়ার: রিয়েল ইউজার (নিজে) আগে প্রাধান্য পাবে, না থাকলে র‍্যান্ডম ডামি
             final topPlayers = [];
@@ -1177,10 +1481,9 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
                 'isReal': true,
               });
             }
-            var dIdx = (id.hashCode.abs() +
-                    _roundCounter * 11 +
-                    cardIndex * 7) %
-                dummyUsers.length;
+            var dIdx =
+                (id.hashCode.abs() + _roundCounter * 11 + cardIndex * 7) %
+                    dummyUsers.length;
             while (topPlayers.length < 3) {
               topPlayers.add(dummyUsers[dIdx % dummyUsers.length]);
               dIdx += 5;
@@ -1195,165 +1498,191 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
             return Expanded(
               child: GestureDetector(
                 onTap: () => _placeBet(id),
-                child: Container(
+                child: SizedBox(
                   height: 138,
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 6, horizontal: 5),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFF5E239D),
-                        Color(0xFF33105C),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: myBet > 0
-                          ? Colors.amberAccent
-                          : Colors.amber.withOpacity(0.55),
-                      width: myBet > 0 ? 2 : 1.2,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // ওপরের ৩টি প্রোফাইল পিক + কাউন্ট (+17, +12, +15)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ...topPlayers.map((p) {
-                            final String? av = p['avatar']?.toString();
-                            final bool hasNetAv =
-                                av != null && av.startsWith('http');
-                            return Container(
-                              width: 17,
-                              height: 17,
-                              margin: const EdgeInsets.only(right: 2),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: const Color(0xFF280B4D),
-                                border: Border.all(
-                                  color: p['isReal'] == true
-                                      ? Colors.amberAccent
-                                      : Colors.white60,
-                                  width: 1.1,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // আলাদা কোনো বর্ডার বা ব্যাকগ্রাউন্ড কালার ছাড়া শুধু নিজের কার্ড ডিজাইন
+                        Positioned.fill(
+                          child: Image.asset(
+                            betCardBgAsset,
+                            fit: BoxFit.fill,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                        ),
+
+                        // কার্ডের কনটেন্ট
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              // ওপরের ৩টি প্রোফাইল পিক + কাউন্ট (+17, +12, +15)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ...topPlayers.map((p) {
+                                    final String? av = p['avatar']?.toString();
+                                    final bool hasNetAv =
+                                        av != null && av.startsWith('http');
+                                    return Container(
+                                      width: 17,
+                                      height: 17,
+                                      margin: const EdgeInsets.only(right: 2),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: const Color(0xFF280B4D),
+                                        border: Border.all(
+                                          color: p['isReal'] == true
+                                              ? Colors.amberAccent
+                                              : Colors.white60,
+                                          width: 1.1,
+                                        ),
+                                      ),
+                                      child: ClipOval(
+                                        child: hasNetAv
+                                            ? Image.network(
+                                                av,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Center(
+                                                  child: Text(
+                                                    (p['name'] ?? 'U')
+                                                        .toString()[0]
+                                                        .toUpperCase(),
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 8,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : Center(
+                                                child: Text(
+                                                  (p['name'] ?? 'U')
+                                                      .toString()[0]
+                                                      .toUpperCase(),
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 8,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                      ),
+                                    );
+                                  }),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    "+$extraCount",
+                                    style: const TextStyle(
+                                      color: Colors.amberAccent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              // লাইভ পুল অ্যামাউন্ট
+                              Text(
+                                poolBet > 0
+                                    ? _formatCompactNumber(poolBet)
+                                    : "0",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11.5,
                                 ),
                               ),
-                              child: ClipOval(
-                                child: hasNetAv
-                                    ? Image.network(
-                                        av,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Center(
+
+                              // মানসহ ছড়ানো-ছিটানো মিনি চিপ ভিজ্যুয়াল
+                              SizedBox(
+                                height: 26,
+                                width: double.infinity,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    _buildChipsVisual(poolBet + myBet),
+                                    if (badge != null)
+                                      Positioned(
+                                        top: 0,
+                                        right: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: Colors.orangeAccent,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
                                           child: Text(
-                                            (p['name'] ?? 'U')
-                                                .toString()[0]
-                                                .toUpperCase(),
+                                            badge,
                                             style: const TextStyle(
-                                              color: Colors.white,
+                                              color: Colors.black,
                                               fontSize: 8,
-                                              fontWeight: FontWeight.bold,
+                                              fontWeight: FontWeight.w900,
                                             ),
                                           ),
                                         ),
-                                      )
-                                    : Center(
-                                        child: Text(
-                                          (p['name'] ?? 'U')
-                                              .toString()[0]
-                                              .toUpperCase(),
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
                                       ),
-                              ),
-                            );
-                          }),
-                          const SizedBox(width: 2),
-                          Text(
-                            "+$extraCount",
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // লাইভ পুল অ্যামাউন্ট
-                      Text(
-                        poolBet > 0 ? _formatCompactNumber(poolBet) : "0",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-
-                      // মানসহ ছড়ানো-ছিটানো মিনি চিপ ভিজ্যুয়াল
-                      SizedBox(
-                        height: 44,
-                        width: double.infinity,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            _buildChipsVisual(poolBet + myBet),
-                            if (badge != null)
-                              Positioned(
-                                top: 0,
-                                right: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orangeAccent,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    badge,
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
+                                  ],
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
 
-                      // আইকন, মাল্টিপ্লায়ার ও নিজের বেট (ফিক্সড হাইটের ভেতরে)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            card['icon'].toString(),
-                            style: const TextStyle(fontSize: 14),
+                              // চিপসের কাছাকাছি ইমেজ + গুণ এবং ঠিক নিচে নিজের বেট অ্যামাউন্ট (কাটবে না)
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Image.asset(
+                                        assetPath,
+                                        width: id == '777' ? 32 : 24,
+                                        height: 24,
+                                        fit: BoxFit.contain,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        "x$mult",
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.amberAccent,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (myBet > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 1),
+                                      child: Text(
+                                        _formatCompactNumber(myBet),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.visible,
+                                        style: const TextStyle(
+                                          color: Colors.cyanAccent,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 10.5,
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            myBet > 0
-                                ? "x$mult (${_formatCompactNumber(myBet)})"
-                                : "x$mult",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1429,61 +1758,93 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       }),
     );
   }
+
   Widget _buildRecentResultsStrip() {
+    // নিজের রেজাল্ট স্ট্রিপ ব্যাকগ্রাউন্ড ইমেজের পাথ এখানে বসান
+    const String resultBgAsset = 'assets/images/result_bg.webp';
+    final List<String> recentItems = _recentResults.take(9).toList();
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.black.withOpacity(0.35),
         borderRadius: BorderRadius.circular(12),
+        image: const DecorationImage(
+          image: AssetImage(resultBgAsset),
+          fit: BoxFit.fill, // পুরো বক্সের প্রস্থ ও উচ্চতা জুড়ে ইমেজ বসবে
+          onError: null,
+        ),
       ),
-      child: Row(
-        children: [
-          const Text(
-            "Result: ",
-            style: TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: List.generate(_recentResults.length, (i) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: Column(
-                      children: [
-                        Text(
-                          _recentResults[i],
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        if (i == 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 3, vertical: 0.5),
-                            decoration: BoxDecoration(
-                              color: Colors.cyan,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              "New",
-                              style: TextStyle(
-                                color: Colors.black,
-                                fontSize: 7,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                }),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          color: Colors.black.withOpacity(0.15), // ইমেজ স্পষ্ট রাখতে হালকা ওভারলে
+          child: Row(
+            children: [
+              const SizedBox(width: 28), // "Result: " লেখা ভেতর থেকে শুরু করতে
+              const Text(
+                "Result: ",
+                style: TextStyle(color: Colors.white70, fontSize: 11),
               ),
-            ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: List.generate(recentItems.length, (i) {
+                      final String assetPath = recentItems[i];
+                      final bool is777 = assetPath.endsWith('777.webp');
+                      final bool isWatermelon =
+                          assetPath.endsWith('watermelon.webp');
+
+                      // বক্স সাইজ সেইম রেখে 777 ও তরমুজ আরেকটু বড়
+                      final double itemWidth = is777
+                          ? 34
+                          : (isWatermelon ? 26 : 20);
+                      final double itemHeight =
+                          (is777 || isWatermelon) ? 25 : 20;
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              assetPath,
+                              width: itemWidth,
+                              height: itemHeight,
+                              fit: BoxFit.contain,
+                            ),
+                            if (i == 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 3, vertical: 0.5),
+                                decoration: BoxDecoration(
+                                  color: Colors.cyan,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  "New",
+                                  style: TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 7,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
-
   Widget _buildBottomChipBar() {
     return Row(
       children: [
@@ -1492,33 +1853,104 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: _chipValues.map((val) {
               final bool selected = _selectedChip == val;
-              Color ringColor = Colors.greenAccent;
-              if (val == 100) ringColor = Colors.lightBlueAccent;
-              if (val == 1000) ringColor = Colors.orangeAccent;
-              if (val == 10000) ringColor = Colors.pinkAccent;
-              if (val == 50000) ringColor = Colors.purpleAccent;
+
+              // প্রতিটি ভ্যালুর জন্য মাল্টি-কালার থ্রি-ডি চিপ প্যালেট
+              List<Color> gradColors = [
+                const Color(0xFF00E676),
+                const Color(0xFF1B5E20),
+              ];
+              Color accentColor = const Color(0xFF69F0AE);
+              Color glowColor = const Color(0xFF00E676);
+
+              if (val == 100) {
+                gradColors = [
+                  const Color(0xFF40C4FF),
+                  const Color(0xFF01579B),
+                ];
+                accentColor = const Color(0xFF80D8FF);
+                glowColor = const Color(0xFF00B0FF);
+              } else if (val == 1000) {
+                gradColors = [
+                  const Color(0xFFFFAB40),
+                  const Color(0xFFE65100),
+                ];
+                accentColor = const Color(0xFFFFD180);
+                glowColor = const Color(0xFFFF9100);
+              } else if (val == 10000) {
+                gradColors = [
+                  const Color(0xFFFF4081),
+                  const Color(0xFF880E4F),
+                ];
+                accentColor = const Color(0xFFFF80AB);
+                glowColor = const Color(0xFFFF4081);
+              } else if (val == 50000) {
+                gradColors = [
+                  const Color(0xFFE040FB),
+                  const Color(0xFF4A148C),
+                ];
+                accentColor = const Color(0xFFEA80FC);
+                glowColor = const Color(0xFFD500F9);
+              }
+
+              final double chipSize = selected ? 44 : 38;
 
               return GestureDetector(
                 onTap: () => setState(() => _selectedChip = val),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: selected ? 42 : 36,
-                  height: selected ? 42 : 36,
-                  alignment: Alignment.center,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  width: chipSize,
+                  height: chipSize,
+                  transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: ringColor.withOpacity(0.25),
-                    border: Border.all(
-                      color: selected ? Colors.yellowAccent : ringColor,
-                      width: selected ? 2.8 : 1.8,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: gradColors,
                     ),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFFFFE082)
+                          : const Color(0xFFFFCA28).withOpacity(0.85),
+                      width: selected ? 2.4 : 1.6,
+                    ),
+                    boxShadow: [
+                      // নিচের দিকে ৩ডি থিকনেস শ্যাডো
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.75),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                      // সিলেক্ট হলে সোনালি ও নিজস্ব রঙের গ্লো
+                      if (selected)
+                        BoxShadow(
+                          color: glowColor.withOpacity(0.65),
+                          blurRadius: 12,
+                          spreadRadius: 1.5,
+                        ),
+                    ],
                   ),
-                  child: Text(
-                    _formatChipLabel(val),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                  child: Container(
+                    margin: const EdgeInsets.all(3.5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF1A0736).withOpacity(0.62),
+                      border: Border.all(
+                        color: accentColor.withOpacity(0.85),
+                        width: 1.1,
+                      ),
+                    ),
+                    child: Text(
+                      _formatChipLabel(val),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
@@ -1532,18 +1964,36 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: _lastRoundBets.isNotEmpty
-                  ? Colors.white.withOpacity(0.2)
-                  : Colors.white.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white24),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: _lastRoundBets.isNotEmpty
+                    ? [const Color(0xFFFFD54F), const Color(0xFFF57C00)]
+                    : [const Color(0xFF4A148C), const Color(0xFF230647)],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: _lastRoundBets.isNotEmpty
+                    ? const Color(0xFFFFE082)
+                    : Colors.amber.withOpacity(0.45),
+                width: 1.2,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black54,
+                  blurRadius: 5,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
-            child: const Text(
+            child: Text(
               "Repeat",
               style: TextStyle(
-                color: Colors.white,
+                color: _lastRoundBets.isNotEmpty
+                    ? const Color(0xFF230647)
+                    : Colors.white70,
                 fontSize: 11,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
@@ -1551,7 +2001,6 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       ],
     );
   }
-
   Widget _buildGuessingBanner() {
     return Center(
       child: Container(
@@ -1578,19 +2027,19 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     );
   }
 
- Widget _buildSettlementModal() {
+  Widget _buildSettlementModal() {
     // নিজের নাম ও প্রোফাইল পিক (Firestore থেকে আনা বা বিদ্যমান ভেরিয়েবল থেকে)
     final String myDisplayName = (_fetchedUserName != null &&
             _fetchedUserName!.isNotEmpty)
         ? _fetchedUserName!
         : ((_userName.toString().isNotEmpty) ? _userName.toString() : 'Hridoy');
 
-    final String myDisplayAvatar = (_fetchedProfilePic != null &&
-            _fetchedProfilePic!.isNotEmpty)
-        ? _fetchedProfilePic!
-        : ((_userAvatar ?? '').toString().isNotEmpty
-            ? _userAvatar.toString()
-            : (FirebaseAuth.instance.currentUser?.photoURL ?? ''));
+    final String myDisplayAvatar =
+        (_fetchedProfilePic != null && _fetchedProfilePic!.isNotEmpty)
+            ? _fetchedProfilePic!
+            : ((_userAvatar ?? '').toString().isNotEmpty
+                ? _userAvatar.toString()
+                : (FirebaseAuth.instance.currentUser?.photoURL ?? ''));
 
     // শুধু এই রাউন্ডের নতুন Invest ও এই রাউন্ডের নতুন Win
     final int myTotalInvest = _myBets.values.fold<int>(0, (sum, v) => sum + v);
@@ -1689,7 +2138,8 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     while (topThree.length < 3) {
       final dItem =
           Map.from(dummyTopWinners[dPointer % dummyTopWinners.length]);
-      if ((dItem['avatar'] ?? '').toString().isEmpty && allPoolPics.isNotEmpty) {
+      if ((dItem['avatar'] ?? '').toString().isEmpty &&
+          allPoolPics.isNotEmpty) {
         dItem['avatar'] =
             allPoolPics[(_roundCounter + dPointer * 4) % allPoolPics.length];
       }
@@ -2025,6 +2475,7 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
       ),
     );
   }
+
   @override
   void dispose() {
     _roundTimer?.cancel();
@@ -2039,8 +2490,18 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
 
 class _Lucky77WheelPainter extends CustomPainter {
   final List<dynamic> slices;
+  final ui.Image? watermelonImg;
+  final ui.Image? appleImg;
+  final ui.Image? lucky777Img;
+  final bool imagesLoaded;
 
-  _Lucky77WheelPainter(this.slices);
+  _Lucky77WheelPainter(
+    this.slices, {
+    this.watermelonImg,
+    this.appleImg,
+    this.lucky777Img,
+    this.imagesLoaded = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2051,15 +2512,14 @@ class _Lucky77WheelPainter extends CustomPainter {
 
     for (int i = 0; i < count; i++) {
       final startAngle = i * sweep - pi / 2;
-      final isSeventySeven = slices[i]['id'] == '777';
+      final String sliceId = slices[i]['id'].toString();
+      final bool isSeventySeven = sliceId == '777';
 
       final paint = Paint()
         ..style = PaintingStyle.fill
         ..color = isSeventySeven
             ? const Color(0xFFFFCA28)
-            : (i % 2 == 0
-                ? const Color(0xFF6A1B9A)
-                : const Color(0xFF4A148C));
+            : (i % 2 == 0 ? const Color(0xFF6A1B9A) : const Color(0xFF4A148C));
 
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
@@ -2082,36 +2542,48 @@ class _Lucky77WheelPainter extends CustomPainter {
         borderPaint,
       );
 
-      // আইকন বা 777 লেখা
+      // স্লাইসের ভেতরে ছবিগুলো আরেকটু বড় ও স্পষ্ট মাপে আঁকা হয়েছে
       final midAngle = startAngle + sweep / 2;
       final iconPos = Offset(
-        center.dx + (radius * 0.64) * cos(midAngle),
-        center.dy + (radius * 0.64) * sin(midAngle),
+        center.dx + (radius * 0.66) * cos(midAngle),
+        center.dy + (radius * 0.66) * sin(midAngle),
       );
 
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: isSeventySeven ? "777" : slices[i]['icon'].toString(),
-          style: TextStyle(
-            fontSize: isSeventySeven ? 14 : 22,
-            fontWeight: FontWeight.w900,
-            color: isSeventySeven ? const Color(0xFF4A148C) : Colors.white,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final ui.Image? img = sliceId == 'Watermelon'
+          ? watermelonImg
+          : (isSeventySeven ? lucky777Img : appleImg);
 
       canvas.save();
       canvas.translate(iconPos.dx, iconPos.dy);
       canvas.rotate(midAngle + pi / 2);
-      textPainter.paint(
-        canvas,
-        Offset(-textPainter.width / 2, -textPainter.height / 2),
-      );
+
+      if (img != null) {
+        final double imgW = isSeventySeven ? 56 : 42;
+        final double imgH = 42;
+        final Rect srcRect = Rect.fromLTWH(
+          0,
+          0,
+          img.width.toDouble(),
+          img.height.toDouble(),
+        );
+        final Rect dstRect = Rect.fromCenter(
+          center: Offset.zero,
+          width: imgW,
+          height: imgH,
+        );
+        canvas.drawImageRect(img, srcRect, dstRect, Paint());
+      }
+
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(covariant _Lucky77WheelPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _Lucky77WheelPainter oldDelegate) {
+    return oldDelegate.imagesLoaded != imagesLoaded ||
+        oldDelegate.watermelonImg != watermelonImg ||
+        oldDelegate.appleImg != appleImg ||
+        oldDelegate.lucky777Img != lucky777Img ||
+        oldDelegate.slices != slices;
+  }
 }
