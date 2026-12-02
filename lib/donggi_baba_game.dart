@@ -595,9 +595,12 @@ class _DonggiBabaGameWidgetState extends State<DonggiBabaGameWidget>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    // এখানে আপনার ব্যাকগ্রাউন্ড ইমেজের পাথ বসান
+    const String bgImageAsset = 'assets/images/dongi_baba_background.webp';
 
     return Stack(
       children: [
+        // ১. অ্যাসেট ইমেজ ব্যাকগ্রাউন্ড
         Positioned(
           bottom: 0,
           left: 0,
@@ -608,13 +611,15 @@ class _DonggiBabaGameWidgetState extends State<DonggiBabaGameWidget>
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
             ),
-            child: Lottie.asset(
-              'assets/images/animated_background.json', // <-- এখানে আপনার আসল asset path বসান
+            child: Image.asset(
+              bgImageAsset,
               fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                color: const Color(0xFF1A103C),
+              ),
             ),
           ),
         ),
-
         // মূল গেম কন্টেইনার (ব্যাকগ্রাউন্ড লটি পরিষ্কার দেখা যাওয়ার জন্য হালকা স্বচ্ছ রঙ)
         Positioned(
           bottom: 0,

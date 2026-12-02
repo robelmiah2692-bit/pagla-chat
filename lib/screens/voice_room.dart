@@ -22,6 +22,7 @@ import 'package:pagla_chat/RoomLevelHelper.dart';
 
 import 'package:pagla_chat/VideoGiftOverlay.dart';
 import 'package:pagla_chat/chat_screen.dart';
+import 'package:pagla_chat/crazy_fruit_half_game.dart';
 import 'package:pagla_chat/donggi_baba_game.dart';
 import 'package:pagla_chat/full_screen_image_viewer.dart';
 import 'package:pagla_chat/level_image_config.dart';
@@ -44,6 +45,7 @@ import 'package:pagla_chat/services/room_active_manager.dart';
 import 'package:pagla_chat/services/room_image_picker_service.dart';
 import 'package:pagla_chat/services/room_invite_service.dart';
 import 'package:pagla_chat/services/soulmate_xp_service.dart';
+import 'package:pagla_chat/teen_patti_half_game.dart';
 import 'package:pagla_chat/user_badges_row.dart';
 import 'package:pagla_chat/viewer_ranking_widget.dart';
 
@@ -68,7 +70,6 @@ import 'package:pagla_chat/services/soulmate_animation_service.dart';
 import 'package:pagla_chat/widgets/live_viewers_list.dart';
 import '../pk_battle_view.dart';
 import '../pk_winner_dialog.dart';
-import '../game_panel_view.dart';
 import '../vs_pk_manager.dart';
 import '../floating_room_tools.dart';
 import '../gift_rank_dialog.dart';
@@ -220,6 +221,11 @@ class _VoiceRoomState extends State<VoiceRoom>
   bool _isTrackingTime = false;
   String? _currentPlayingSoundName;
   bool isLucky77Open = false;
+  bool isCrazyFruitOpen = false;
+  int myDiamonds =
+      0; // আপনার রুমে ডায়মন্ড ব্যালেন্সের ভ্যারিয়েবল থাকলে সেটির মান এখানে রাখবেন
+  bool isTeenPattiOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -2886,18 +2892,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                             );
                           },
 
-                          onGamesTap: () {
-                            showModalBottomSheet(
-                              context: context,
-                              isScrollControlled: true,
-                              useSafeArea: false,
-                              backgroundColor: Colors.transparent,
-                              builder: (c) => SizedBox(
-                                height: MediaQuery.of(context).size.height,
-                                child: GamePanelView(roomId: widget.roomId),
-                              ),
-                            );
-                          },
+                          
                           // 👈 ঠিক এই জায়গাটিতে সাউন্ড ইফেক্ট কলব্যাকটি বসিয়ে দেওয়া হলো:
                           onSoundEffectTap: () {
                             _openSoundEffectMenu();
@@ -2907,6 +2902,20 @@ class _VoiceRoomState extends State<VoiceRoom>
                             if (mounted) {
                               setState(() {
                                 isLucky77Open = true;
+                              });
+                            }
+                          },
+                          onCrazyFruitTap: () {
+                            if (mounted) {
+                              setState(() {
+                                isCrazyFruitOpen = true;
+                              });
+                            }
+                          },
+                          onTeenPattiTap: () {
+                            if (mounted) {
+                              setState(() {
+                                isTeenPattiOpen = true;
                               });
                             }
                           },
@@ -3337,6 +3346,40 @@ class _VoiceRoomState extends State<VoiceRoom>
                         if (mounted) {
                           setState(() {
                             isLucky77Open = false;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                if (isCrazyFruitOpen)
+                  Positioned.fill(
+                    child: CrazyFruitGameV2(
+                      userBalance: myDiamonds,
+                      onUpdateBalance: (newBal) {
+                        if (mounted) {
+                          setState(() {
+                            myDiamonds = newBal;
+                          });
+                        }
+                      },
+                      onClose: () {
+                        if (mounted) {
+                          setState(() {
+                            isCrazyFruitOpen = false;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                if (isTeenPattiOpen)
+                  Positioned.fill(
+                    child: TeenPattiHalfGame(
+                      roomId: widget.roomId,
+                      currentUserId: myuID,
+                      onClose: () {
+                        if (mounted) {
+                          setState(() {
+                            isTeenPattiOpen = false;
                           });
                         }
                       },

@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
 
-  shorebird_code_push: ^1.1.0
+ 
   # --- ফায়ারবেস (Firebase) ---
   firebase_core: ^4.7.0
   firebase_auth: ^6.4.0
@@ -113,4 +113,4 @@ flutter:
     - assets/images/crown/
     - assets/images/vip/
     - assets/sounds/
-    - shorebird.yaml
+    
