@@ -12,6 +12,7 @@ import 'package:pagla_chat/full_screen_image_viewer.dart';
 import 'package:pagla_chat/profile_page.dart';
 import 'package:pagla_chat/services/call_handler.dart';
 import 'package:pagla_chat/video_player_screen.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/room_settings_handler.dart';
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart' hide Source;
@@ -889,13 +890,19 @@ void _sendDataMessage(
                         builder: (context, snapshot) {
                           if (currentSixDigitId.isEmpty) {
                             return const Center(
-                                child: CircularProgressIndicator(
-                                    color: Colors.amberAccent));
+                              child: GlowRingLoader(
+                                size: 82,
+                                text: 'LOADING',
+                              ),
+                            );
                           }
                           if (!snapshot.hasData) {
                             return const Center(
-                                child: CircularProgressIndicator(
-                                    color: Colors.orangeAccent));
+                              child: GlowRingLoader(
+                                size: 82,
+                                text: 'LOADING',
+                              ),
+                            );
                           }
 
                           final docs = snapshot.data!.docs;

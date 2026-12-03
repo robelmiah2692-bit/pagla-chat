@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:video_player/video_player.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:io' as io;
@@ -33,7 +34,8 @@ class _VideoPostWidgetState extends State<VideoPostWidget> {
     if (!widget.isVip) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("🔒 Video posting is locked! Only VIP users can post videos."),
+          content: Text(
+              "🔒 Video posting is locked! Only VIP users can post videos."),
           backgroundColor: Colors.redAccent,
           behavior: SnackBarBehavior.floating,
         ),
@@ -52,12 +54,13 @@ class _VideoPostWidgetState extends State<VideoPostWidget> {
           final io.File file = io.File(video.path);
           final controller = VideoPlayerController.file(file);
           await controller.initialize();
-          
+
           if (controller.value.duration > const Duration(seconds: 30)) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text("⚠️ Video must be 30 seconds or less! Please trim your video."),
+                  content: Text(
+                      "⚠️ Video must be 30 seconds or less! Please trim your video."),
                   backgroundColor: Colors.orangeAccent,
                   behavior: SnackBarBehavior.floating,
                 ),
@@ -104,7 +107,8 @@ class _VideoPostWidgetState extends State<VideoPostWidget> {
                   color: Colors.black26,
                 ),
                 child: const Center(
-                  child: Icon(Icons.play_circle_fill, color: Colors.cyanAccent, size: 50),
+                  child: Icon(Icons.play_circle_fill,
+                      color: Colors.cyanAccent, size: 50),
                 ),
               ),
               Positioned(
@@ -124,7 +128,8 @@ class _VideoPostWidgetState extends State<VideoPostWidget> {
                       color: Colors.black54,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.close, color: Colors.white, size: 18),
+                    child:
+                        const Icon(Icons.close, color: Colors.white, size: 18),
                   ),
                 ),
               )
@@ -150,14 +155,18 @@ class _VideoPostWidgetState extends State<VideoPostWidget> {
               if (!widget.isVip) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: Colors.redAccent.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: Colors.redAccent),
                   ),
                   child: const Text("VIP LOCKED",
-                      style: TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                      style: TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold)),
                 ),
               ]
             ],
@@ -182,15 +191,18 @@ class PostCardItemView extends StatelessWidget {
     return Column(
       children: [
         // --- যদি ইমেজ থাকে ---
-        if (data['storyImage'] != null && data['storyImage'].toString().isNotEmpty)
+        if (data['storyImage'] != null &&
+            data['storyImage'].toString().isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: Container(
                 width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 200, maxHeight: 500),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.03)),
+                constraints:
+                    const BoxConstraints(minHeight: 200, maxHeight: 500),
+                decoration:
+                    BoxDecoration(color: Colors.white.withOpacity(0.03)),
                 child: CachedNetworkImage(
                   imageUrl: data['storyImage'],
                   width: double.infinity,
@@ -198,14 +210,15 @@ class PostCardItemView extends StatelessWidget {
                   placeholder: (context, url) => const SizedBox(
                     height: 200,
                     child: Center(
-                      child: CircularProgressIndicator(color: cyanOwner, strokeWidth: 2),
+                      child: GlowRingLoader(size: 80, text: 'LOADING'),
                     ),
                   ),
                   errorWidget: (context, url, error) => Container(
                     height: 150,
                     color: Colors.white10,
                     child: const Center(
-                      child: Icon(Icons.broken_image_outlined, color: Colors.white24, size: 40),
+                      child: Icon(Icons.broken_image_outlined,
+                          color: Colors.white24, size: 40),
                     ),
                   ),
                 ),
@@ -214,8 +227,10 @@ class PostCardItemView extends StatelessWidget {
           ),
 
         // --- যদি ভিডিও থাকে (videoUrl অথবা storyVideo ফিল্ড চেক করা) ---
-        if ((data['videoUrl'] != null && data['videoUrl'].toString().isNotEmpty) ||
-            (data['storyVideo'] != null && data['storyVideo'].toString().isNotEmpty))
+        if ((data['videoUrl'] != null &&
+                data['videoUrl'].toString().isNotEmpty) ||
+            (data['storyVideo'] != null &&
+                data['storyVideo'].toString().isNotEmpty))
           FeedVideoPlayer(videoUrl: data['videoUrl'] ?? data['storyVideo']),
       ],
     );
@@ -281,7 +296,7 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
           color: Colors.white.withOpacity(0.03),
           borderRadius: BorderRadius.circular(18),
         ),
-        child: const CircularProgressIndicator(color: cyanOwner, strokeWidth: 2),
+        child: const GlowRingLoader(size: 80, text: 'LOADING'),
       );
     }
 
@@ -311,14 +326,15 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
                   ),
                 ),
               ),
-              
+
               // প্লে/পজ টগল করার GestureDetector ও আইকন লেয়ার
               GestureDetector(
                 onTap: () {
                   setState(() {
                     _isPlaying = !_isPlaying;
                     if (_isPlaying) {
-                      if (_controller.value.position >= _controller.value.duration) {
+                      if (_controller.value.position >=
+                          _controller.value.duration) {
                         _controller.seekTo(Duration.zero);
                       }
                       _controller.play();

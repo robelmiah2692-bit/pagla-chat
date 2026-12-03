@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 class RoomLobbyMenuSheet extends StatelessWidget {
   final VoidCallback onMusicTap;
   final VoidCallback onGiftToolsTap;
-  
+
   final VoidCallback
       onSoundEffectTap; // 👈 ১. নতুন সাউন্ড ইফেক্ট কলব্যাক যোগ করা হলো
   final VoidCallback?
       onLucky77Tap; // 👈 নতুন ৭৭ বাটনের কলব্যাক (অপশনাল, পুরাতন কলগুলোতে সমস্যা হবে না)
   final VoidCallback? onCrazyFruitTap;
   final VoidCallback? onTeenPattiTap;
+  final VoidCallback? onDonggiBabaTap;
 
   const RoomLobbyMenuSheet({
     Key? key,
@@ -19,6 +20,7 @@ class RoomLobbyMenuSheet extends StatelessWidget {
     this.onLucky77Tap,
     this.onCrazyFruitTap,
     this.onTeenPattiTap,
+    this.onDonggiBabaTap,
   }) : super(key: key);
 
   @override
@@ -52,11 +54,13 @@ class RoomLobbyMenuSheet extends StatelessWidget {
             ],
           ),
           const Divider(color: Colors.white24),
-         const SizedBox(height: 10),
+          const SizedBox(height: 10),
+
+          // ✅ প্রথম সারি: ৩টি বাটন সমান দূরত্বে
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              // ১. Music (assets/images/ ফোল্ডারে আপনার ফাইলের আসল নাম দিন)
+              // ১. Music
               GestureDetector(
                 onTap: () {
                   Navigator.pop(context);
@@ -85,7 +89,7 @@ class RoomLobbyMenuSheet extends StatelessWidget {
                 ),
               ),
 
-              // ২. Gift & PK (assets/images/ ফোল্ডারে আপনার ফাইলের আসল নাম দিন)
+              // ২. Gift & PK
               GestureDetector(
                 onTap: () {
                   Navigator.pop(context);
@@ -114,7 +118,7 @@ class RoomLobbyMenuSheet extends StatelessWidget {
                 ),
               ),
 
-              // ৪. Sound Effect (assets/images/ ফোল্ডারে আপনার ফাইলের আসল নাম দিন)
+              // ৩. Sound Effect
               GestureDetector(
                 onTap: () {
                   Navigator.pop(context);
@@ -144,180 +148,183 @@ class RoomLobbyMenuSheet extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          // 👇 নিচের সারিতে নতুন ৭৭ বাটন
+
+          const SizedBox(height: 20),
+
+          // 🔴 [মার্ক করা অংশ]: দ্বিতীয় সারি — ৪টি গেম বর্ডার/শ্যাডো ছাড়া ক্লিন লুকে
           Row(
-            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              const SizedBox(width: 14),
-              GestureDetector(
-                onTap: () {
-                  Navigator.pop(context);
-                  if (onLucky77Tap != null) {
-                    onLucky77Tap!();
-                  }
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2B0D4E),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.amberAccent, width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.amberAccent.withOpacity(0.35),
-                            blurRadius: 8,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Image.asset(
-                            'assets/images/Lucky_777.webp',
-                            width: double.infinity,
-                            height: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
+              // ১. LUCKY
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (onLucky77Tap != null) {
+                      onLucky77Tap!();
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Image.asset(
+                          'assets/images/Lucky_777.webp',
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.contain,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      "LUCKY",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 22),
-
-              // ঠিক এর পাশেই নতুন CRAZY FRUIT বাটন
-              GestureDetector(
-                onTap: () {
-                  Navigator.pop(context);
-                  if (onCrazyFruitTap != null) {
-                    onCrazyFruitTap!();
-                  }
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3B1A0B),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.amberAccent, width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.orangeAccent.withOpacity(0.35),
-                            blurRadius: 8,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Image.asset(
-                            'assets/images/crazyfrut.webp',
-                            width: double.infinity,
-                            height: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Text("🍓", style: TextStyle(fontSize: 26)),
-                            ),
-                          ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "LUCKY",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      "CRAZY FRUIT",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // CRAZY FRUIT-এর ঠিক নিচে নতুন TEEN PATTI বাটন (অরজিনাল লোগোসহ)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  const SizedBox(width: 14),
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.pop(context);
-                      if (onTeenPattiTap != null) {
-                        onTeenPattiTap!();
-                      }
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF3E1C0C),
-                            shape: BoxShape.circle,
-                            border:
-                                Border.all(color: Colors.amberAccent, width: 2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.amberAccent.withOpacity(0.35),
-                                blurRadius: 8,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/Ten_Patti.webp',
-                              width: 52,
-                              height: 52,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                Icons.style,
-                                color: Colors.amberAccent,
-                                size: 26,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          "TEEN PATTI",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
+              ),
+
+              // ২. CRAZY FRUIT
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (onCrazyFruitTap != null) {
+                      onCrazyFruitTap!();
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Image.asset(
+                          'assets/images/crazyfrut.webp',
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Text("🍓", style: TextStyle(fontSize: 24)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "CRAZY FRUIT",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ৩. TEEN PATTI
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (onTeenPattiTap != null) {
+                      onTeenPattiTap!();
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Image.asset(
+                          'assets/images/Ten_Patti.webp',
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.style,
+                            color: Colors.amberAccent,
+                            size: 24,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "TEEN PATTI",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+             // ৪. DONGGI BABA
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    if (onDonggiBabaTap != null) {
+                      onDonggiBabaTap!();
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 🔴 [মার্ক করা অংশ]: ইমোজি বাদ দিয়ে Image.asset বসানো হয়েছে
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Image.asset(
+                          'assets/images/donggi_baba.webp',
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Text(
+                              "🦁",
+                              style: TextStyle(fontSize: 28),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // 🔴 [মার্ক করা অংশ শেষ]
+                      const SizedBox(height: 8),
+                      const Text(
+                        "DONGGI BABA",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
+          // 🔴 [মার্ক করা অংশ শেষ]
+
           const SizedBox(height: 20),
         ],
       ),

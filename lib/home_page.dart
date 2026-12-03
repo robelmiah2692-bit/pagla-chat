@@ -10,6 +10,7 @@ import 'package:pagla_chat/reward_ads_widget.dart';
 import 'package:pagla_chat/screens/voice_room.dart';
 import 'package:pagla_chat/services/call_handler.dart';
 import 'package:pagla_chat/utils/daily_bonus_popup.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/room_settings_handler.dart';
 import 'dart:io' as io;
 import 'dart:math';
@@ -750,8 +751,10 @@ class _HomePageState extends State<HomePage>
                           child: Center(
                             child: Padding(
                               padding: EdgeInsets.all(40.0),
-                              child: CircularProgressIndicator(
-                                  color: Colors.cyanAccent),
+                              child: GlowRingLoader(
+                                size: 80,
+                                text: 'LOADING',
+                              ),
                             ),
                           ),
                         );

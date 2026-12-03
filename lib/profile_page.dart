@@ -24,6 +24,7 @@ import 'package:pagla_chat/user_profile_features.dart';
 import 'package:pagla_chat/utils/daily_bonus_popup.dart';
 import 'package:pagla_chat/vip_benefits_screen.dart';
 import 'package:pagla_chat/widgets/active_level_bar.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/gift_level_bar.dart';
 import 'package:shimmer/shimmer.dart';
 // পাথটি আপনার ফোল্ডার অনুযায়ী ঠিক করে নিন
@@ -1447,13 +1448,9 @@ class _ProfilePageState extends State<ProfilePage> {
                             placeholder: (context, url) => Container(
                               color: Colors.grey[800],
                               child: const Center(
-                                child: SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 1.5,
-                                    color: Colors.white70,
-                                  ),
+                                child: GlowRingLoader(
+                                  size: 32,
+                                  text: '',
                                 ),
                               ),
                             ),
@@ -1688,6 +1685,12 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _handleProfileUpdate(File newFile) async {
+    // 🔴 [মার্ক করা অংশ]: প্রোফাইল ছবি আপলোড শুরু হওয়ার সময় GlowRingLoader ডায়ালগ দেখানো হচ্ছে
+    if (mounted) {
+      GlowRingLoader.show(context, text: 'UPLOADING', size: 96);
+    }
+    // 🔴 [মার্ক করা অংশ শেষ]
+
     try {
       String targetUID = uIDValue.toString();
       String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
@@ -1744,12 +1747,24 @@ class _ProfilePageState extends State<ProfilePage> {
         }
       }
 
+      // 🔴 [মার্ক করা অংশ]: আপলোড শেষ হলে লোডার বন্ধ করা হচ্ছে
+      if (mounted) {
+        GlowRingLoader.hide(context);
+      }
+      // 🔴 [মার্ক করা অংশ শেষ]
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text("Profile updated successfully!"),
             backgroundColor: Colors.green));
       }
     } catch (e) {
+      // 🔴 [মার্ক করা অংশ]: এরর হলেও যেন লোডার আটকে না থাকে সেজন্য বন্ধ করা হচ্ছে
+      if (mounted) {
+        GlowRingLoader.hide(context);
+      }
+      // 🔴 [মার্ক করা অংশ শেষ]
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text("Error: ${e.toString()}"),
@@ -1757,7 +1772,6 @@ class _ProfilePageState extends State<ProfilePage> {
       }
     }
   }
-
   void _openDiamondStore([Map<String, dynamic>? userData]) {
     // যদি বাইরে থেকে userData আসে তবে সেটা নিবে, নয়তো লোকাল ভেরিয়েবল নিবে
     Map<String, dynamic> currentData = userData ??
@@ -1929,7 +1943,6 @@ class _ProfilePageState extends State<ProfilePage> {
             "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/Avtarframenoton/FireKingFrames.gif",
         "price": "35000"
       },
-      
       {
         "name": "Royal CrownFrame",
         "url":
@@ -1942,13 +1955,13 @@ class _ProfilePageState extends State<ProfilePage> {
             "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/Avtarframenoton/AngelicCrownHeart.gif",
         "price": "27000"
       },
-     {
+      {
         "name": "fire dragon",
         "url":
             "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/Avtarframenoton/firedragon.gif",
         "price": "27500"
       },
-     {
+      {
         "name": "Royal Gold 4 Star",
         "url":
             "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newanimeframe/royal_blue.webp",
@@ -4012,7 +4025,11 @@ class _ProfilePageState extends State<ProfilePage> {
           return const Scaffold(
             backgroundColor: Color(0xFF0D0D1A),
             body: Center(
-                child: CircularProgressIndicator(color: Colors.pinkAccent)),
+              child: GlowRingLoader(
+                size: 85,
+                text: 'LOADING',
+              ),
+            ),
           );
         }
 
@@ -4218,17 +4235,15 @@ class _ProfilePageState extends State<ProfilePage> {
                                         ? CachedNetworkImage(
                                             imageUrl: userImageURL,
                                             fit: BoxFit.cover,
+                                            // 🔴 [মার্ক করা অংশ]: প্রোফাইল ছবি লোড হওয়ার সময় GlowRingLoader বসানো হয়েছে
                                             placeholder: (context, url) =>
                                                 const Center(
-                                              child: SizedBox(
-                                                width: 20,
-                                                height: 20,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: Colors.white70),
+                                              child: GlowRingLoader(
+                                                size: 42,
+                                                text: '',
                                               ),
                                             ),
+                                            // 🔴 [মার্ক করা অংশ শেষ]
                                             errorWidget:
                                                 (context, url, error) =>
                                                     const Icon(Icons.person,
@@ -5069,124 +5084,125 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
 // ✨ ওয়ালেট পাস ক্লিক করলে যে পপআপ বা পেজটি ওপেন হবে
-void _openWalletPassDetails(BuildContext context, dynamic userDiamonds) {
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF4A148C), Color(0xFF120826)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+  void _openWalletPassDetails(BuildContext context, dynamic userDiamonds) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF4A148C), Color(0xFF120826)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withOpacity(0.2)),
             ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.2)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                "Wallet Pass Balance",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 20),
-              // পুরোনো অ্যাপ বারের সেইম প্রিমিয়াম গ্লাস ডিজাইন + ডায়মন্ড কেনার (+) বাটন
-              Container(
-                height: 45,
-                padding: const EdgeInsets.only(left: 16, right: 8),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.purple.shade900.withOpacity(0.8),
-                      Colors.blue.shade900.withOpacity(0.8),
-                      Colors.black.withOpacity(0.6),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Wallet Pass Balance",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
-                  borderRadius: BorderRadius.circular(22),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ShaderMask(
-                      shaderCallback: (bounds) => const LinearGradient(
-                        colors: [
-                          Color(0xFF00E5FF),
-                          Color(0xFF7C4DFF),
-                          Color(0xFFFF4081)
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ).createShader(bounds),
-                      child: const Text(
-                        "💎",
-                        style: TextStyle(fontSize: 20),
-                      ),
+                const SizedBox(height: 20),
+                // পুরোনো অ্যাপ বারের সেইম প্রিমিয়াম গ্লাস ডিজাইন + ডায়মন্ড কেনার (+) বাটন
+                Container(
+                  height: 45,
+                  padding: const EdgeInsets.only(left: 16, right: 8),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.purple.shade900.withOpacity(0.8),
+                        Colors.blue.shade900.withOpacity(0.8),
+                        Colors.black.withOpacity(0.6),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      "$userDiamonds",
-                      style: const TextStyle(
-                        color: Color(0xFFFFE082),
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          colors: [
+                            Color(0xFF00E5FF),
+                            Color(0xFF7C4DFF),
+                            Color(0xFFFF4081)
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ).createShader(bounds),
+                        child: const Text(
+                          "💎",
+                          style: TextStyle(fontSize: 20),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    // ✅ নতুন + বাটন (DiamondStoreView কল করবে)
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.pop(context);
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (context) => const DiamondStoreView(
-                            userData: {},
-                            isAgent: false,
+                      const SizedBox(width: 8),
+                      Text(
+                        "$userDiamonds",
+                        style: const TextStyle(
+                          color: Color(0xFFFFE082),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      // ✅ নতুন + বাটন (DiamondStoreView কল করবে)
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pop(context);
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (context) => const DiamondStoreView(
+                              userData: {},
+                              isAgent: false,
+                            ),
+                          );
+                        },
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: const BoxDecoration(
+                            color: Colors.pinkAccent,
+                            shape: BoxShape.circle,
                           ),
-                        );
-                      },
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: const BoxDecoration(
-                          color: Colors.pinkAccent,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.add,
-                          color: Colors.white,
-                          size: 16,
+                          child: const Icon(
+                            Icons.add,
+                            color: Colors.white,
+                            size: 16,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text("Close",
-                    style: TextStyle(color: Colors.white70)),
-              ),
-            ],
+                const SizedBox(height: 20),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Close",
+                      style: TextStyle(color: Colors.white70)),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-    },
-  );
-}
+        );
+      },
+    );
+  }
+
   // ✨ ১ম লাইনের বড় বাটনগুলোর ডিজাইন (শুধুমাত্র পুরো বক্স জুড়ে কাস্টম ইমেজ থাকবে)
   Widget _buildLargeActionBox(String assetPath, VoidCallback onTap) {
     return InkWell(
@@ -5315,7 +5331,12 @@ void _openWalletPassDetails(BuildContext context, dynamic userDiamonds) {
               .snapshots(),
           builder: (context, snapshot) {
             if (!snapshot.hasData || !snapshot.data!.exists) {
-              return const Center(child: CircularProgressIndicator());
+              return const Center(
+                child: GlowRingLoader(
+                  size: 76,
+                  text: 'LOADING',
+                ),
+              );
             }
 
             var userData = snapshot.data!.data() as Map<String, dynamic>? ?? {};

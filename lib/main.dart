@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pagla_chat/app_update_manager.dart';
 import 'package:pagla_chat/device_service.dart';
 import 'package:pagla_chat/reels_page.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'auth_service.dart';
@@ -190,6 +191,7 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   bool _isCheckingUpdate = true;
+  int _loadingPercent = 0;
 
   @override
   void initState() {
@@ -197,15 +199,29 @@ class _SplashScreenState extends State<SplashScreen> {
     _initializeApp();
   }
 
-  // ফায়ারস্টোর থেকে ভার্সন চেক এবং সিকোয়েন্স মেইনটেইন করার ফাংশন
+  // ০% থেকে ১০০% পর্যন্ত স্মুথ লোডিং কাউন্টার
+  Future<void> _runLoadingCounterTo(int targetPercent) async {
+    final int clampedTarget = targetPercent.clamp(0, 100);
+    while (mounted && _loadingPercent < clampedTarget) {
+      await Future.delayed(const Duration(milliseconds: 22));
+      if (!mounted) return;
+      setState(() {
+        _loadingPercent = (_loadingPercent + 2).clamp(0, clampedTarget);
+      });
+    }
+  }
+
+  // ফায়ারস্টোর থেকে ভার্সন চেক এবং সিকোয়েন্স মেইনটেইন করার ফাংশন
   Future<void> _initializeApp() async {
-    await Future.delayed(const Duration(seconds: 2));
+    await _runLoadingCounterTo(65);
 
     if (!mounted) return;
 
     bool updateNeeded = await _checkVersionAndForceUpdate();
 
     if (!updateNeeded && mounted) {
+      await _runLoadingCounterTo(100);
+      if (!mounted) return;
       _proceedWithNavigation();
     }
   }
@@ -315,7 +331,7 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 
-  // ৪. ইউজার লগইন স্ট্যাটাস চেক করে নির্দিষ্ট পেজে নিয়ে যাওয়ার লজিক
+  // ৪. ইউজার লগইন স্ট্যাটাস চেক করে নির্দিষ্ট পেজে নিয়ে যাওয়ার লজিক
   void _proceedWithNavigation() async {
     if (!mounted) return;
 
@@ -357,7 +373,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
     // =========================================================================
     // 🎯 লোগো ও "PAGLA CHAT" লেখা কতটা নিচে নামাবেন তা এখান থেকে কন্ট্রোল করুন:
-    // 👉 সংখ্যাটি বাড়ালে (যেমন 90, 110, 130) আরও নিচে নামবে।
+    // 👉 সংখ্যাটি বাড়ালে (যেমন 90, 110, 130) আরও নিচে নামবে।
     // 👉 কমালে (যেমন 40, 20) ওপরে উঠবে।
     // =========================================================================
     double topOffset = 420;
@@ -429,9 +445,34 @@ class _SplashScreenState extends State<SplashScreen> {
                         color: Colors.white70,
                       ),
                     ),
-                    const SizedBox(height: 25),
-                    const CircularProgressIndicator(color: Colors.cyanAccent),
+                    const SizedBox(height: 20),
+                    if (_isCheckingUpdate)
+                      SplashPercentBarLoader(percentage: _loadingPercent),
                   ],
+                ),
+              ),
+            ),
+
+            // নিচে BD King Hridoy ক্রেডিট
+            const Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: 18),
+                child: Text(
+                  "Made by BD King Hridoy",
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black87,
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

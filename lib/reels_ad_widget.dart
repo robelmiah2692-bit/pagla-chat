@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 
 class ReelsAdWidget extends StatefulWidget {
   const ReelsAdWidget({super.key});
@@ -70,9 +71,19 @@ class _ReelsAdWidgetState extends State<ReelsAdWidget> {
               child: AdWidget(ad: _nativeAd!),
             )
           : const Center(
-              child: Text(
-                "Sponsored Ad...",
-                style: TextStyle(color: Colors.white54, fontSize: 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GlowRingLoader(
+                    size: 75,
+                    text: 'LOADING',
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    "Sponsored Ad...",
+                    style: TextStyle(color: Colors.white54, fontSize: 14),
+                  ),
+                ],
               ),
             ),
     );

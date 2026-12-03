@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 
 class VisitorsScreen extends StatelessWidget {
   const VisitorsScreen({super.key});
@@ -74,10 +75,17 @@ class VisitorsScreen extends StatelessWidget {
                           .get()
                           .then((snapshot) => snapshot);
                     }),
-                    builder: (context, snapshot) {
+                   builder: (context, snapshot) {
+                      // 🔴 [মার্ক করা অংশ]: GlowRingLoader বসানো হয়েছে
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator(color: Colors.cyanAccent));
+                        return const Center(
+                          child: GlowRingLoader(
+                            size: 82,
+                            text: 'LOADING',
+                          ),
+                        );
                       }
+                      // 🔴 [মার্ক করা অংশ শেষ]
 
                       if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                         return const Center(

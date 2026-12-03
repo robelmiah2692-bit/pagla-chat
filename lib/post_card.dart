@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:lottie/lottie.dart';
 import 'package:pagla_chat/level_image_config.dart';
 import 'package:pagla_chat/profile_page.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/video_post_widget.dart'; // গ্লাস ইফেক্টের জন্য
 
 class PostCard extends StatelessWidget {
@@ -579,14 +580,15 @@ class PostCard extends StatelessWidget {
                               imageUrl: data['storyImage'],
                               width: double.infinity,
                               fit: BoxFit.cover,
-                              // প্রি-লোড ও স্মুথ ক্যাশিং নিশ্চিত করার জন্য নিচের প্রপার্টিগুলো যুক্ত করা হয়েছে
                               memCacheWidth: 800,
                               fadeInDuration: const Duration(milliseconds: 200),
                               placeholder: (context, url) => const SizedBox(
                                 height: 200,
                                 child: Center(
-                                  child: CircularProgressIndicator(
-                                      color: cyanOwner, strokeWidth: 2),
+                                  child: GlowRingLoader(
+                                    size: 80,
+                                    text: 'LOADING',
+                                  ),
                                 ),
                               ),
                               errorWidget: (context, url, error) => Container(
@@ -923,6 +925,15 @@ class PostCard extends StatelessWidget {
                           builder: (context, snapshot) {
                             if (!snapshot.hasData) {
                               return const Center(
+                                child: GlowRingLoader(
+                                  size: 80,
+                                  text: 'LOADING',
+                                ),
+                              );
+                            }
+
+                            if (!snapshot.hasData) {
+                              return const Center(
                                   child: CircularProgressIndicator(
                                       color: cyanOwner, strokeWidth: 2));
                             }
@@ -1171,13 +1182,20 @@ class PostCard extends StatelessWidget {
 
                                   Map<String, String>? currentReply =
                                       replyingToNotifier.value;
-                                  _submitCommentWithReply(
-                                    pId,
-                                    _commentController.text.trim(),
-                                    _commentController,
-                                    postOwnerId,
-                                    currentReply,
-                                  );
+
+                                  GlowRingLoader.show(context,
+                                      text: 'LOADING', size: 80);
+                                  Future.sync(() => _submitCommentWithReply(
+                                        pId,
+                                        _commentController.text.trim(),
+                                        _commentController,
+                                        postOwnerId,
+                                        currentReply,
+                                      )).whenComplete(() {
+                                    if (context.mounted) {
+                                      GlowRingLoader.hide(context);
+                                    }
+                                  });
 
                                   replyingToNotifier.value = null;
                                   setState(() {});

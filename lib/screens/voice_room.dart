@@ -48,6 +48,7 @@ import 'package:pagla_chat/services/soulmate_xp_service.dart';
 import 'package:pagla_chat/teen_patti_half_game.dart';
 import 'package:pagla_chat/user_badges_row.dart';
 import 'package:pagla_chat/viewer_ranking_widget.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 
 import 'package:pagla_chat/widgets/entry_effect_handler.dart';
 import 'package:pagla_chat/widgets/sound_effect_bottom_sheet.dart';
@@ -1631,14 +1632,17 @@ class _VoiceRoomState extends State<VoiceRoom>
 
 // ✅ ফ্ল্যাগ ডিক্লেয়ার করুন (শুধু প্লেয়ার ক্রস/ক্লোজ করলে এটি true হবে)
   bool isUserExplicitlyStopped = false;
+// 🔴 [মার্ক করা অংশ]: গান বদলানোর সময় stopAudioMixing থেকে ভুল করে playNextMusic চলা ঠেকানোর ফ্ল্যাগ
+  bool _isSwitchingMusic = false;
+// 🔴 [মার্ক করা অংশ শেষ]
 
 // ✅ Agora মিউজিক শেষ হওয়ার ইভেন্ট ট্র্যাক করার ফাংশন
   void _initAgoraAudioMixingListener() {
     _agoraManager.engine.registerEventHandler(
       RtcEngineEventHandler(
         onAudioMixingStateChanged: (state, reason) {
-          // যদি ইউজার নিজে প্লেয়ার ক্লোজ করে, তবেই অটো-নেক্সট বন্ধ থাকবে
-          if (isUserExplicitlyStopped) return;
+          // যদি ইউজার নিজে প্লেয়ার ক্লোজ করে বা আমরা নিজেরা ট্র্যাক বদলাই, তবে অটো-নেক্সট চলবে না
+          if (isUserExplicitlyStopped || _isSwitchingMusic) return;
 
           if (state == AudioMixingStateType.audioMixingStateStopped) {
             playNextMusic(); // ✅ অটোমেটিক পরের গান প্লে হবে
@@ -1663,16 +1667,16 @@ class _VoiceRoomState extends State<VoiceRoom>
 
     final prefs = await SharedPreferences.getInstance();
     savedMusicPaths = prefs.getStringList('my_music_paths') ?? [];
+    savedMusicNames =
+        prefs.getStringList('my_music_names') ?? []; // 🔴 [মার্ক করা অংশ]
 
     if (savedMusicPaths.isEmpty) return;
 
-    setState(() {
-      currentMusicIndex = (currentMusicIndex + 1) % savedMusicPaths.length;
-    });
-
-    String nextPath = savedMusicPaths[currentMusicIndex];
-
+    _isSwitchingMusic = true; // 🔴 [মার্ক করা অংশ]
     try {
+      int nextIdx = (currentMusicIndex + 1) % savedMusicPaths.length;
+      String nextPath = savedMusicPaths[nextIdx];
+
       await _agoraManager.engine.stopAudioMixing();
       await _agoraManager.engine.startAudioMixing(
         filePath: nextPath,
@@ -1683,15 +1687,21 @@ class _VoiceRoomState extends State<VoiceRoom>
       await _agoraManager.engine
           .updateChannelMediaOptions(const ChannelMediaOptions(
         publishMicrophoneTrack: true,
-        publishMediaPlayerAudioTrack: true, // 🔥 এখানেও যুক্ত করা হলো
+        publishMediaPlayerAudioTrack: true,
         autoSubscribeAudio: true,
       ));
 
-      setState(() {
-        isRoomMusicPlaying = true;
-      });
+      if (mounted) {
+        setState(() {
+          currentMusicIndex = nextIdx; // 🔴 [মার্ক করা অংশ]
+          currentMusicUrl = nextPath; // 🔴 [মার্ক করা অংশ]
+          isRoomMusicPlaying = true;
+        });
+      }
     } catch (e) {
       debugPrint("Error playing next music: $e");
+    } finally {
+      _isSwitchingMusic = false; // 🔴 [মার্ক করা অংশ]
     }
   }
 
@@ -1701,17 +1711,17 @@ class _VoiceRoomState extends State<VoiceRoom>
 
     final prefs = await SharedPreferences.getInstance();
     savedMusicPaths = prefs.getStringList('my_music_paths') ?? [];
+    savedMusicNames =
+        prefs.getStringList('my_music_names') ?? []; // 🔴 [মার্ক করা অংশ]
 
     if (savedMusicPaths.isEmpty) return;
 
-    setState(() {
-      currentMusicIndex = (currentMusicIndex - 1 + savedMusicPaths.length) %
-          savedMusicPaths.length;
-    });
-
-    String prevPath = savedMusicPaths[currentMusicIndex];
-
+    _isSwitchingMusic = true; // 🔴 [মার্ক করা অংশ]
     try {
+      int prevIdx = (currentMusicIndex - 1 + savedMusicPaths.length) %
+          savedMusicPaths.length;
+      String prevPath = savedMusicPaths[prevIdx];
+
       await _agoraManager.engine.stopAudioMixing();
       await _agoraManager.engine.startAudioMixing(
         filePath: prevPath,
@@ -1722,15 +1732,21 @@ class _VoiceRoomState extends State<VoiceRoom>
       await _agoraManager.engine
           .updateChannelMediaOptions(const ChannelMediaOptions(
         publishMicrophoneTrack: true,
-        publishMediaPlayerAudioTrack: true, // 🔥 এখানেও যুক্ত করা হলো
+        publishMediaPlayerAudioTrack: true,
         autoSubscribeAudio: true,
       ));
 
-      setState(() {
-        isRoomMusicPlaying = true;
-      });
+      if (mounted) {
+        setState(() {
+          currentMusicIndex = prevIdx; // 🔴 [মার্ক করা অংশ]
+          currentMusicUrl = prevPath; // 🔴 [মার্ক করা অংশ]
+          isRoomMusicPlaying = true;
+        });
+      }
     } catch (e) {
       debugPrint("Error playing previous music: $e");
+    } finally {
+      _isSwitchingMusic = false; // 🔴 [মার্ক করা অংশ]
     }
   }
 
@@ -2293,10 +2309,14 @@ class _VoiceRoomState extends State<VoiceRoom>
               .snapshots(),
           builder: (context, snapshot) {
             if (!snapshot.hasData || !snapshot.data!.exists) {
+              // 🔴 [মার্ক করা অংশ]: GlowRingLoader বসানো হয়েছে
               return Container(
                 color: const Color(0xFF0B1222),
                 child: const Center(
-                  child: CircularProgressIndicator(color: Colors.pinkAccent),
+                  child: GlowRingLoader(
+                    size: 82,
+                    text: 'JOINING',
+                  ),
                 ),
               );
             }
@@ -2784,18 +2804,20 @@ class _VoiceRoomState extends State<VoiceRoom>
                   ),
                 ),
 
-// 🔥 ডংগী বাবা গেম ওপেন করার ফ্লোটিং বাটন:
+// 🔴 [মার্ক করা অংশ]: ডংগী বাবার পুরোনো জায়গায় ভবিষ্যতের লাকি গেম বোনাস বক্স ডামি বাটন
                 Positioned(
                   bottom: 100,
                   right: 15,
                   child: GestureDetector(
                     onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        backgroundColor: Colors.transparent,
-                        isScrollControlled: true,
-                        builder: (context) =>
-                            DonggiBabaGameWidget(roomId: widget.roomId),
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              "Coming Soon! Play more games to unlock bonus 🎁"),
+                          backgroundColor: Color(0xFF2B0D4E),
+                          duration: Duration(seconds: 2),
+                        ),
                       );
                     },
                     child: Container(
@@ -2810,16 +2832,25 @@ class _VoiceRoomState extends State<VoiceRoom>
                             color: Colors.amberAccent.withOpacity(0.4),
                             blurRadius: 8,
                             spreadRadius: 1,
-                          )
+                          ),
                         ],
                       ),
-                      child: const Center(
-                        child: Text("🦁", style: TextStyle(fontSize: 22)),
+                      child: ClipOval(
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: Image.asset(
+                            'assets/images/lucky_bonus_box.webp', // 👈 আপনার ইমেজ অ্যাসেট পাথ
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Text("🎁", style: TextStyle(fontSize: 20)),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-
+// 🔴 [মার্ক করা অংশ শেষ]
 // 🔥 মুভেবল ব্যানারের উপরে বা লবি মেনুর ভেতরে মিউজিক ট্যাপ করার সঠিক কোড:
                 Positioned(
                   bottom: 45,
@@ -2837,13 +2868,30 @@ class _VoiceRoomState extends State<VoiceRoom>
                               backgroundColor: Colors.transparent,
                               isScrollControlled: true,
                               builder: (modalContext) => MusicPlayerWidget(
+                                // 🔴 পুরোনো onMusicSelect মুছে এইটা বসবে:
                                 onMusicSelect: (path) async {
                                   if (!mounted) return;
 
-                                  // ✅ ফ্লোটিং প্লেয়ার দৃশ্যমান এবং মিউজিক প্লে করার জন্য স্টেট আপডেট করা হলো
+                                  isUserExplicitlyStopped = false;
+                                  _isSwitchingMusic = true;
+
+                                  final prefs =
+                                      await SharedPreferences.getInstance();
+                                  savedMusicPaths =
+                                      prefs.getStringList('my_music_paths') ??
+                                          [];
+                                  savedMusicNames =
+                                      prefs.getStringList('my_music_names') ??
+                                          [];
+                                  int matchedIndex =
+                                      savedMusicPaths.indexOf(path);
+
                                   setState(() {
                                     isFloatingPlayerVisible = true;
                                     currentMusicUrl = path;
+                                    if (matchedIndex != -1) {
+                                      currentMusicIndex = matchedIndex;
+                                    }
                                     isRoomMusicPlaying = true;
                                   });
 
@@ -2851,15 +2899,19 @@ class _VoiceRoomState extends State<VoiceRoom>
                                     await _agoraManager.engine
                                         .stopAudioMixing();
                                     await _agoraManager.engine.startAudioMixing(
-                                        filePath: path,
-                                        loopback: false,
-                                        cycle: 1);
+                                      filePath: path,
+                                      loopback: false,
+                                      cycle: 1,
+                                    );
                                     await _agoraManager.engine
                                         .adjustAudioMixingVolume(100);
                                   } catch (e) {
                                     debugPrint("Audio Mixing Error: $e");
+                                  } finally {
+                                    _isSwitchingMusic = false;
                                   }
                                 },
+                                // 🔴 শেষ
                                 onVolumeChange: (volume) => _agoraManager.engine
                                     .adjustAudioMixingVolume(volume.toInt()),
                               ),
@@ -2892,7 +2944,6 @@ class _VoiceRoomState extends State<VoiceRoom>
                             );
                           },
 
-                          
                           // 👈 ঠিক এই জায়গাটিতে সাউন্ড ইফেক্ট কলব্যাকটি বসিয়ে দেওয়া হলো:
                           onSoundEffectTap: () {
                             _openSoundEffectMenu();
@@ -2918,6 +2969,17 @@ class _VoiceRoomState extends State<VoiceRoom>
                                 isTeenPattiOpen = true;
                               });
                             }
+                          },
+                          // 🔴 [মার্ক করা অংশ]: ডংগী বাবা গেম কলব্যাক
+                          onDonggiBabaTap: () {
+                            if (!mounted) return;
+                            showModalBottomSheet(
+                              context: context,
+                              backgroundColor: Colors.transparent,
+                              isScrollControlled: true,
+                              builder: (context) =>
+                                  DonggiBabaGameWidget(roomId: widget.roomId),
+                            );
                           },
                         ),
                       );
@@ -3123,7 +3185,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                       ),
                     ),
                   ),
-
+                _buildStreamEmojiAnimations(),
 // ১. ইমেজ গিফট ওভারলে (ভিডিও থাকলে এটি সম্পূর্ণ বন্ধ থাকবে)
                 if ((activeGlobalVideoUrl == null ||
                         activeGlobalVideoUrl!.isEmpty) &&
@@ -3337,7 +3399,6 @@ class _VoiceRoomState extends State<VoiceRoom>
                       }
                     },
                   ),
-                _buildStreamEmojiAnimations(),
                 if (isLucky77Open)
                   Positioned.fill(
                     child: Lucky77GameWidget(
@@ -4035,6 +4096,11 @@ class _VoiceRoomState extends State<VoiceRoom>
           return const SizedBox.shrink();
         }
 
+        // 🔴 [মার্ক করা অংশ]: সার্ভার/লোকাল টাইম অনুযায়ী মেয়াদোত্তীর্ণ (৮ সেকেন্ডের পুরোনো) ইমোজি ক্লিনআপ
+        const int maxEmojiAgeMs = 8000; // ৭ সেকেন্ড লাইফটাইম + ১ সেকেন্ড বাফার
+        final int nowMs = DateTime.now().millisecondsSinceEpoch;
+        // 🔴 [মার্ক করা অংশ শেষ]
+
         return StreamBuilder<DocumentSnapshot>(
           stream: FirebaseFirestore.instance
               .collection('rooms')
@@ -4054,7 +4120,7 @@ class _VoiceRoomState extends State<VoiceRoom>
 
             List<Widget> allEmojiWidgets = [];
 
-            // ডেটাম্যাপ লুপ করে প্রতিটি সিটের সবকটি ইউনিক ইমোজি আলাদা করে লিস্টে নেওয়া হচ্ছে
+            // ডেটাম্যাপ লুপ করে প্রতিটি সিটের সবকটি ইউনিক ইমোজি আলাদা করে লিস্টে নেওয়া হচ্ছে
             dataMap.forEach((seatKey, seatValue) {
               int seatIndex = int.tryParse(seatKey.toString()) ?? -1;
 
@@ -4072,13 +4138,39 @@ class _VoiceRoomState extends State<VoiceRoom>
               if (seatValue is Map) {
                 seatValue.forEach((emojiPushId, emojiData) {
                   String assetPath = "";
+                  int? emojiTimeMs;
+
                   if (emojiData is Map) {
                     assetPath = emojiData['currentEmoji']?.toString() ?? "";
+                    final rawTime = emojiData['emojiTime'];
+                    if (rawTime is int) {
+                      emojiTimeMs = rawTime;
+                    } else if (rawTime is num) {
+                      emojiTimeMs = rawTime.toInt();
+                    }
                   } else if (emojiData is String) {
                     assetPath = emojiData;
                   }
 
+                  // 🔴 [মার্ক করা অংশ]: পুরোনো ইমোজি স্কিপ করা ও ডাটাবেজ থেকে ডিলিট করা
+                  if (emojiTimeMs != null &&
+                      (nowMs - emojiTimeMs) > maxEmojiAgeMs) {
+                    FirebaseDatabase.instance
+                        .ref(
+                            'rooms/${widget.roomId}/active_emojis/$seatIndex/$emojiPushId')
+                        .remove()
+                        .catchError((_) {});
+                    return;
+                  }
+                  // 🔴 [মার্ক করা অংশ শেষ]
+
                   if (assetPath.isNotEmpty) {
+                    // 🔴 [মার্ক করা অংশ]: বাকি থাকা সময় অনুযায়ী লাইফটাইম ঠিক রাখা
+                    int remainingMs = emojiTimeMs != null
+                        ? (7000 - (nowMs - emojiTimeMs)).clamp(500, 7000)
+                        : 7000;
+                    // 🔴 [মার্ক করা অংশ শেষ]
+
                     allEmojiWidgets.add(_buildSingleAnimatedEmoji(
                       seatIndex: seatIndex,
                       assetPath: assetPath,
@@ -4086,6 +4178,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                       offsetX: offsetX,
                       offsetY: offsetY,
                       uniqueKey: emojiPushId.toString(),
+                      durationMs: remainingMs, // 👈 নতুন প্যারামিটার
                     ));
                   }
                 });
@@ -4109,6 +4202,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     required double offsetX,
     required double offsetY,
     required String uniqueKey,
+    int durationMs = 7000, // 🔴 [মার্ক করা অংশ]: ডিফল্ট ৭ সেকেন্ড রাখা হলো
   }) {
     bool isKissEmoji = assetPath.contains('kiss.json');
     bool shouldFlip = isKissEmoji;
@@ -4120,8 +4214,9 @@ class _VoiceRoomState extends State<VoiceRoom>
       top: pos.dy - offsetY,
       child: IgnorePointer(
         child: TweenAnimationBuilder<double>(
+          key: ValueKey('${uniqueKey}_$durationMs'), // 🔴 [মার্ক করা অংশ]
           tween: Tween<double>(begin: 1.0, end: 0.0),
-          duration: const Duration(seconds: 7), // ৭ সেকেন্ড লাইফটাইম
+          duration: Duration(milliseconds: durationMs), // 🔴 [মার্ক করা অংশ]
           builder: (context, opacityValue, child) {
             double smoothOpacity = opacityValue < 0.25 ? opacityValue * 4 : 1.0;
 
@@ -4728,14 +4823,14 @@ class _VoiceRoomState extends State<VoiceRoom>
                   }
 
                   return Positioned(
-                    left: -115, // বক্সের বাইরে চারপাশ থেকে বের হয়ে থাকবে
-                    right: -60,
-                    top: -30,
-                    bottom: -16,
+                    left: -0, // বক্সের বাইরে চারপাশ থেকে বের হয়ে থাকবে
+                    right: -0,
+                    top: -15,
+                    bottom: -15,
                     child: IgnorePointer(
                       child: Transform(
                         alignment: Alignment.center,
-                        transform: Matrix4.identity()..scale(1.5, 1.5, 1.0),
+                        transform: Matrix4.identity()..scale(1.2, 1.3, 1.0),
                         child: Image.asset(
                           'assets/images/romframe.webp',
                           fit: BoxFit.contain,

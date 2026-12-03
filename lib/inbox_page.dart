@@ -6,6 +6,7 @@ import 'package:lottie/lottie.dart';
 import 'package:pagla_chat/admin_panel_screen.dart';
 import 'package:pagla_chat/screens/duty_timing_screen.dart';
 import 'package:pagla_chat/services/call_handler.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/room_settings_handler.dart';
 import 'dart:ui';
 import 'chat_screen.dart';
@@ -343,12 +344,12 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Widget _buildUserList() {
-    print("DEBUG_LOG: _buildUserList called.");
-
-    // যদি ছয় ডিজিটের uID না থাকে, তবে আগে তা লোকাল বা স্টেট থেকে নিশ্চিত করতে হবে
-    if (currentSixDigitId.isEmpty) {
+   if (currentSixDigitId.isEmpty) {
       return const Center(
-        child: CircularProgressIndicator(color: Colors.pinkAccent),
+        child: GlowRingLoader(
+          size: 82,
+          text: 'LOADING',
+        ),
       );
     }
 
@@ -359,7 +360,10 @@ class _InboxPageState extends State<InboxPage> {
         builder: (context, searchSnapshot) {
           if (!searchSnapshot.hasData) {
             return const Center(
-              child: CircularProgressIndicator(color: Colors.pinkAccent),
+              child: GlowRingLoader(
+                size: 82,
+                text: 'SEARCHING',
+              ),
             );
           }
 
@@ -418,9 +422,12 @@ class _InboxPageState extends State<InboxPage> {
           .orderBy('lastMessageTimestamp', descending: true)
           .snapshots(),
       builder: (context, chatSnapshot) {
-        if (!chatSnapshot.hasData) {
+       if (!chatSnapshot.hasData) {
           return const Center(
-            child: CircularProgressIndicator(color: Colors.pinkAccent),
+            child: GlowRingLoader(
+              size: 82,
+              text: 'LOADING',
+            ),
           );
         }
 

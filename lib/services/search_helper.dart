@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:pagla_chat/profile_page.dart';
 import 'package:pagla_chat/screens/voice_room.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 
 class SearchHelper {
   static void showSearchDialog(BuildContext context) {
@@ -173,7 +174,13 @@ class SearchHelper {
 
                     // লোডিং ইন্ডিকেটর
                     if (isLoading)
-                      const CircularProgressIndicator(color: Colors.cyanAccent),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: GlowRingLoader(
+                          size: 76,
+                          text: 'LOADING',
+                        ),
+                      ),
 
                     // এরর মেসেজ
                     if (errorMessage.isNotEmpty)

@@ -15,6 +15,7 @@ import 'package:gal/gal.dart';
 import 'package:pagla_chat/profile_page.dart';
 import 'package:pagla_chat/reels_interstitial_ad_manager.dart';
 import 'package:pagla_chat/services/follow_service.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/video_post_widget.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -201,7 +202,10 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
           if (snapshot.connectionState == ConnectionState.waiting &&
               !_isInitialized) {
             return const Center(
-              child: CircularProgressIndicator(color: Color(0xFFFF2E93)),
+              child: GlowRingLoader(
+                size: 90,
+                text: 'LOADING',
+              ),
             );
           }
 
@@ -1382,7 +1386,10 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
               : Container(
                   color: Colors.black,
                   child: const Center(
-                    child: CircularProgressIndicator(color: Color(0xFFFF2E93)),
+                    child: GlowRingLoader(
+                      size: 85,
+                      text: 'LOADING',
+                    ),
                   ),
                 ),
 

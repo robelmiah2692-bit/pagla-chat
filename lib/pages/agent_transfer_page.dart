@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:pagla_chat/pages/agency_recharge_page.dart';
+import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 
 class AgentTransferPage extends StatefulWidget {
   const AgentTransferPage({super.key});
@@ -19,20 +20,29 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
   String? receiverFirestoreId;
   bool isLoading = false;
 
+  // 🔴 [নতুন যুক্ত করা স্টেট]: সার্চ ও ট্রান্সফারিং লোডিং আলাদা রাখার জন্য
+  bool isSearching = false;
+  bool isTransferring = false;
+  // 🔴 [নতুন যুক্ত করা স্টেট শেষ]
+
   final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? "";
 
-  // ইউজার ডাটা সার্চ লজিক ঠিক করা হয়েছে
+  // ইউজার ডাটা সার্চ লজিক ঠিক করা হয়েছে
   void searchUser(String input) async {
     if (input.isEmpty) return;
 
     setState(() {
       isLoading = true;
+      // 🔴 [মার্ক করা অংশ]: সার্চিং লোডিং শুরু
+      isSearching = true;
+      isTransferring = false;
+      // 🔴 [মার্ক করা অংশ শেষ]
       foundUser = null;
       receiverFirestoreId = null;
     });
 
     try {
-      // ১. সরাসরি ডকুমেন্ট আইডি (Firestore Doc ID) দিয়ে চেক
+      // ১. সরাসরি ডকুমেন্ট আইডি (Firestore Doc ID) দিয়ে চেক
       var directDoc =
           await FirebaseFirestore.instance.collection('users').doc(input).get();
       if (directDoc.exists) {
@@ -41,7 +51,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
         return;
       }
 
-      // ২. অন্যান্য ফিল্ড (uID, email, authUID) দিয়ে চেক
+      // ২. অন্যান্য ফিল্ড (uID, email, authUID) দিয়ে চেক
       List<String> fields = ['uID', 'email', 'authUID', 'uid'];
       for (var field in fields) {
         var queryRes = await FirebaseFirestore.instance
@@ -56,10 +66,20 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
         }
       }
 
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          isSearching = false;
+        });
+      }
       _showSnackBar("User not found!", isError: true);
     } catch (e) {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          isSearching = false;
+        });
+      }
       _showSnackBar("Error searching user: $e", isError: true);
     }
   }
@@ -70,7 +90,12 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
     bool isMe = (userData['authUID'] == myAuthUID);
 
     if (isTargetAgent && !isMe) {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          isSearching = false;
+        });
+      }
       _showSnackBar("You cannot send diamonds to another agent!",
           isError: true);
     } else {
@@ -79,6 +104,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
           foundUser = userData;
           receiverFirestoreId = docId;
           isLoading = false;
+          isSearching = false;
         });
       }
     }
@@ -87,7 +113,8 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
   Future<void> confirmTransfer() async {
     if (foundUser == null ||
         _amountController.text.isEmpty ||
-        receiverFirestoreId == null) return;
+        receiverFirestoreId == null ||
+        isTransferring) return;
 
     int amount = int.tryParse(_amountController.text) ?? 0;
     if (amount <= 0) {
@@ -95,7 +122,15 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
       return;
     }
 
-    if (mounted) setState(() => isLoading = true);
+    if (mounted) {
+      setState(() {
+        isLoading = true;
+        // 🔴 [মার্ক করা অংশ]: ডায়মন্ড সেন্ড হওয়ার সময় TRANSFERRING লোডিং শুরু
+        isTransferring = true;
+        isSearching = false;
+        // 🔴 [মার্ক করা অংশ শেষ]
+      });
+    }
 
     try {
       // ১. এজেন্টকে খুঁজে বের করা
@@ -134,7 +169,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
         String chatLastMsg = "";
 
         if (isPremiumCardPackage) {
-          // --- ৩০ হাজার রিচার্জের ক্ষেত্রে: কোনো ডায়মন্ড যোগ হবে না, প্রিমিয়াম কার্ড অ্যাক্টিভ হবে ---
+          // --- ৩০ হাজার রিচার্জের ক্ষেত্রে: কোনো ডায়মন্ড যোগ হবে না, প্রিমিয়াম কার্ড অ্যাক্টিভ হবে ---
           DateTime premiumExpiry = DateTime.now().add(const Duration(days: 30));
 
           const String premiumFrameUrl =
@@ -151,7 +186,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
               "🎉 Congratulations! Your Pagla Premium Card has been activated successfully via Agency (30K Recharge) for 1 Month!";
           chatLastMsg = "🎉 Pagla Premium Card Activated!";
         } else {
-          // --- সাধারণ রিচার্জের ক্ষেত্রে আগের মতো ডায়মন্ড এবং এক্সপি যোগ হবে ---
+          // --- সাধারণ রিচার্জের ক্ষেত্রে আগের মতো ডায়মন্ড এবং এক্সপি যোগ হবে ---
           earnedXP = amount ~/ 250;
           transaction.update(receiverRef, {
             'diamonds': FieldValue.increment(amount),
@@ -216,9 +251,11 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
         });
       });
 
+      // 🔴 [মার্ক করা অংশ]: ট্রান্সফার শেষ হলে ইংরেজিতে Success মেসেজ
       _showSnackBar(isPremiumCardPackage
           ? "Success! Premium Card Activated for User."
           : "Success! Diamonds sent & User Notified.");
+      // 🔴 [মার্ক করা অংশ শেষ]
 
       if (mounted) {
         setState(() {
@@ -227,16 +264,22 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
           _idController.clear();
           _amountController.clear();
           isLoading = false;
+          isTransferring = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          isTransferring = false;
+        });
+      }
       _showSnackBar(e.toString().replaceAll("Exception:", ""), isError: true);
     }
   }
 
   void _openHistorySheet() async {
-    // নিশ্চিত করা হচ্ছে সঠিক এজেন্টের ডকুমেন্ট আইডি নেওয়া হচ্ছে
+    // নিশ্চিত করা হচ্ছে সঠিক এজেন্টের ডকুমেন্ট আইডি নেওয়া হচ্ছে
     var agentQuery = await FirebaseFirestore.instance
         .collection('users')
         .where('authUID', isEqualTo: FirebaseAuth.instance.currentUser?.uid)
@@ -271,7 +314,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // 🌌 প্রিমিয়াম ব্যাকগ্রাউন্ড গ্রেডিয়েন্ট
+      // 🌌 প্রিমিয়াম ব্যাকগ্রাউন্ড গ্রেডিয়েন্ট
       backgroundColor: Colors.transparent,
       body: Container(
         decoration: const BoxDecoration(
@@ -321,7 +364,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  // 💎 এজেন্সি ওয়ালেট কার্ড (প্রিমিয়াম স্টাইল)
+                  // 💎 এজেন্সি ওয়ালেট কার্ড (প্রিমিয়াম স্টাইল)
                   StreamBuilder<QuerySnapshot>(
                     stream: FirebaseFirestore.instance
                         .collection('users')
@@ -435,13 +478,20 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
 
                   const SizedBox(height: 15),
 
-                  if (isLoading)
-                    const Center(
-                      child:
-                          CircularProgressIndicator(color: Colors.pinkAccent),
+                  // 🔴 [মার্ক করা অংশ]: সার্চ করার সময় SEARCHING লোডার
+                  if (isLoading && isSearching)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: GlowRingLoader(
+                          size: 82,
+                          text: 'SEARCHING',
+                        ),
+                      ),
                     ),
+                  // 🔴 [মার্ক করা অংশ শেষ]
 
-                  if (foundUser != null && !isLoading) _buildUserCard(),
+                  if (foundUser != null && !isSearching) _buildUserCard(),
                 ],
               ),
             ),
@@ -507,7 +557,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
       ),
       child: Column(
         children: [
-          // প্রোফাইল পিকচার উইথ গ্লোয়িং বর্ডার
+          // প্রোফাইল পিকচার উইথ গ্লোয়িং বর্ডার
           Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
@@ -540,7 +590,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
           ),
           const SizedBox(height: 20),
 
-          // 💎 প্রিমিয়াম এমাউন্ট ইনপুট বক্স (আপনার দেওয়া ছবির ভাব ও কালার মিক্সড)
+          // 💎 প্রিমিয়াম এমাউন্ট ইনপুট বক্স (আপনার দেওয়া ছবির ভাব ও কালার মিক্সড)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             decoration: BoxDecoration(
@@ -560,6 +610,7 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
             ),
             child: TextField(
               controller: _amountController,
+              enabled: !isTransferring,
               style: const TextStyle(
                 color: Colors.greenAccent,
                 fontSize: 22,
@@ -581,37 +632,48 @@ class _AgentTransferPageState extends State<AgentTransferPage> {
 
           const SizedBox(height: 25),
 
-          // সেন্ড ডায়মন্ডস বাটন
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: confirmTransfer,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.pinkAccent,
-                foregroundColor: Colors.white,
-                elevation: 6,
-                shadowColor: Colors.pinkAccent.withOpacity(0.4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          // 🔴 [মার্ক করা অংশ]: ডায়মন্ড সেন্ড হওয়ার সময় TRANSFERRING লোডার, নাহলে SEND DIAMONDS বাটন
+          if (isTransferring)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Center(
+                child: GlowRingLoader(
+                  size: 100,
+                  text: 'Transferring',
                 ),
               ),
-              child: const Text(
-                "SEND DIAMONDS",
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  letterSpacing: 1,
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: confirmTransfer,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.pinkAccent,
+                  foregroundColor: Colors.white,
+                  elevation: 6,
+                  shadowColor: Colors.pinkAccent.withOpacity(0.4),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: const Text(
+                  "SEND DIAMONDS",
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    letterSpacing: 1,
+                  ),
                 ),
               ),
             ),
-          ),
+          // 🔴 [মার্ক করা অংশ শেষ]
         ],
       ),
     );
   }
 }
-
 class TransactionHistoryWidget extends StatelessWidget {
   final String agentId;
   const TransactionHistoryWidget({super.key, required this.agentId});
@@ -653,12 +715,16 @@ class TransactionHistoryWidget extends StatelessWidget {
                     ),
                   );
                 }
-
-                // ২. ডাটা লোড হওয়ার সময়
+// ২. ডাটা লোড হওয়ার সময়
                 if (snapshot.connectionState == ConnectionState.waiting) {
+                  // 🔴 [মার্ক করা অংশ]: GlowRingLoader বসানো হয়েছে
                   return const Center(
-                      child:
-                          CircularProgressIndicator(color: Colors.pinkAccent));
+                    child: GlowRingLoader(
+                      size: 82,
+                      text: 'LOADING',
+                    ),
+                  );
+                  // 🔴 [মার্ক করা অংশ শেষ]
                 }
 
                 // ৩. যদি ডাটা খালি থাকে
