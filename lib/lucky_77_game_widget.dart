@@ -461,6 +461,8 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     await _syncDiamondsDelta(-amount);
   }
 
+  int _lastWinningSliceIndex = -1;
+
   Future<void> _repeatLastBets() async {
     if (_isSpinning || _countdown <= 1 || _lastRoundBets.isEmpty) return;
     int totalNeeded = 0;
@@ -478,125 +480,216 @@ class _Lucky77GameWidgetState extends State<Lucky77GameWidget>
     }
   }
 
-  /// অ্যাপের ব্যালেন্স ও লাভ ধরে রেখে ডায়নামিক মোডে উইনিং স্লাইস নির্ধারণ
+  /// স্লট অনুযায়ী মোট বেট ও সম্ভাব্য পেআউট হিসাব করার হেল্পার (মাল্টি-ইউজার + নিজের বেট)
+  int _getSlotExposureAmount(String slotId, int mult) {
+    int slotBet = (_myBets[slotId] ?? 0);
+
+    // যদি আপনার ক্লাসে স্লটভিত্তিক মোট বেটের ম্যাপ থাকে (যেমন _allSlotBets / _slotTotalBets), তবে তা যোগ হবে
+    try {
+      final dynamic self = this;
+      final dynamic externalMap =
+          self._allSlotBets ?? self._slotTotalBets ?? self._totalSlotBets;
+      if (externalMap is Map) {
+        final extVal = externalMap[slotId];
+        if (extVal is num && extVal.toInt() > slotBet) {
+          slotBet = extVal.toInt();
+        }
+      }
+    } catch (_) {
+      // এক্সটার্নাল ম্যাপ না থাকলে _myBets দিয়েই চলবে
+    }
+
+    return slotBet * mult;
+  }
+
+  int _getSlotBetAmount(String slotId) {
+    int bet = (_myBets[slotId] ?? 0);
+    try {
+      final dynamic self = this;
+      final dynamic externalMap =
+          self._allSlotBets ?? self._slotTotalBets ?? self._totalSlotBets;
+      if (externalMap is Map) {
+        final extVal = externalMap[slotId];
+        if (extVal is num && extVal.toInt() > bet) {
+          bet = extVal.toInt();
+        }
+      }
+    } catch (_) {}
+    return bet;
+  }
+
+  int _finalizeSlicePick(int pickedIndex, Random rand) {
+    if (_wheelSlices.length > 1 && pickedIndex == _lastWinningSliceIndex) {
+      // পরপর একই স্লাইস এড়াতে রেন্ডমভাবে অন্য একটি স্লাইসে শিফট করা (৪০% চান্সে)
+      if (rand.nextInt(100) < 40) {
+        pickedIndex = (pickedIndex + 1 + rand.nextInt(_wheelSlices.length - 1)) %
+            _wheelSlices.length;
+      }
+    }
+    _lastWinningSliceIndex = pickedIndex;
+    return pickedIndex;
+  }
+
+  /// অ্যাপের ব্যালেন্স ও লাভ ধরে রেখে ডায়নামিক মাস্টারমাইন্ড মোডে উইনিং স্লাইস নির্ধারণ
   int _pickBalancedSliceIndex() {
+    if (_wheelSlices.isEmpty) return 0;
+
     final rand = Random();
-    int totalMyBet = (_myBets['Apple'] ?? 0) +
+    final int appleBet = _getSlotBetAmount('Apple');
+    final int sevenBet = _getSlotBetAmount('777');
+    final int melonBet = _getSlotBetAmount('Watermelon');
+    final int totalTrackedBet = appleBet + sevenBet + melonBet;
+
+    final int myTotalBet = (_myBets['Apple'] ?? 0) +
         (_myBets['777'] ?? 0) +
         (_myBets['Watermelon'] ?? 0);
 
-    if (totalMyBet <= 0) {
-      return rand.nextInt(_wheelSlices.length);
+    if (totalTrackedBet <= 0) {
+      return _finalizeSlicePick(rand.nextInt(_wheelSlices.length), rand);
     }
 
-    // সব কার্ডে বেট ধরলে সবচেয়ে কম পেআউট (bet * mult) যে স্লাইসে, সেটি বেছে নেওয়া
-    bool betOnAllThree = (_myBets['Apple'] ?? 0) > 0 &&
-        (_myBets['777'] ?? 0) > 0 &&
-        (_myBets['Watermelon'] ?? 0) > 0;
-
+    // সব স্লটে বেট ধরলে সবচেয়ে কম পেআউট (exposure) যে স্লাইসে, সেটি বেছে নেওয়া
+    final bool betOnAllThree = appleBet > 0 && sevenBet > 0 && melonBet > 0;
     if (betOnAllThree) {
       int bestIdx = 0;
-      int lowestPayout = 1 << 60;
+      int lowestExposure = 1 << 60;
       for (int i = 0; i < _wheelSlices.length; i++) {
         final slice = _wheelSlices[i];
-        final id = slice['id'].toString();
-        final mult = slice['mult'] as int? ?? 2;
-        final payout = (_myBets[id] ?? 0) * mult;
-        if (payout < lowestPayout) {
-          lowestPayout = payout;
+        final String id = slice['id'].toString();
+        final int mult = (slice['mult'] as int?) ?? 2;
+        final int exposure = _getSlotExposureAmount(id, mult);
+        if (exposure < lowestExposure) {
+          lowestExposure = exposure;
           bestIdx = i;
         }
       }
       _winStreak = 0;
-      return bestIdx;
+      return _finalizeSlicePick(bestIdx, rand);
     }
 
     final int netUserProfit = _sessionWon - _sessionBet;
     final bool userIsAhead = netUserProfit > 0;
 
-    // ইউজার লাভে থাকলে বা পরপর জিতলে অ্যাপের ব্যালেন্স সুরক্ষায় কড়া মোড
+    // ইউজার নেট লাভে থাকলে বা পরপর জিতলে শূন্য বা কম বেটের স্লাইসে রেন্ডম পিক
     if (userIsAhead || _winStreak >= 2) {
       _winStreak = 0;
       final zeroBetIndices = <int>[];
       for (int i = 0; i < _wheelSlices.length; i++) {
-        final id = _wheelSlices[i]['id'].toString();
-        if ((_myBets[id] ?? 0) == 0) {
+        final String id = _wheelSlices[i]['id'].toString();
+        if (_getSlotBetAmount(id) == 0) {
           zeroBetIndices.add(i);
         }
       }
       if (zeroBetIndices.isNotEmpty) {
-        return zeroBetIndices[rand.nextInt(zeroBetIndices.length)];
+        return _finalizeSlicePick(
+          zeroBetIndices[rand.nextInt(zeroBetIndices.length)],
+          rand,
+        );
       }
     }
 
-    // রাউন্ড ভেদে প্যাটার্ন বদলানো যাতে ইউজার ধরতে না পারে
-    int mode = rand.nextInt(3);
-    if (mode == _lastPatternMode) {
-      mode = (mode + 1) % 3;
+    // ৪টি ভিন্ন মাস্টারমাইন্ড স্ট্র্যাটেজি মোড — প্রতি রাউন্ডে পরিবর্তনশীল যাতে ইউজার ধরতে না পারে
+    int strategyMode = rand.nextInt(4);
+    if (strategyMode == _lastPatternMode) {
+      strategyMode = (strategyMode + 1 + rand.nextInt(3)) % 4;
     }
-    _lastPatternMode = mode;
+    _lastPatternMode = strategyMode;
 
-    // মাঝে মাঝে নিয়ন্ত্রিত ছোট জিত দিয়ে আগ্রহ ধরে রাখা
+    // মাঝে মাঝে নিয়ন্ত্রিত ছোট জিত দিয়ে ইউজারের আগ্রহ ধরে রাখা
     bool hookWin = false;
     if (_lossStreak >= 3) {
-      hookWin = rand.nextInt(100) < 30;
-    } else if (totalMyBet <= _selectedChip * 2) {
-      hookWin = rand.nextInt(100) < 14;
+      hookWin = rand.nextInt(100) < 28;
+    } else if (myTotalBet > 0 && myTotalBet <= _selectedChip * 2) {
+      hookWin = rand.nextInt(100) < 12;
     } else {
-      hookWin = rand.nextInt(100) < 5;
+      hookWin = rand.nextInt(100) < 4;
     }
 
-    if (hookWin) {
-      String topBetCard = 'Apple';
-      int maxBet = -1;
+    if (hookWin && myTotalBet > 0) {
+      String topMyCard = 'Apple';
+      int maxMyBet = -1;
       _myBets.forEach((k, v) {
-        if (v > maxBet) {
-          maxBet = v;
-          topBetCard = k;
+        if (v > maxMyBet) {
+          maxMyBet = v;
+          topMyCard = k;
         }
       });
 
       final matchingIndices = <int>[];
       for (int i = 0; i < _wheelSlices.length; i++) {
-        if (_wheelSlices[i]['id'] == topBetCard) {
-          final mult = _wheelSlices[i]['mult'] as int? ?? 2;
-          final possibleWin = maxBet * mult;
-          if (possibleWin <= max(totalMyBet * 2, 5000)) {
+        if (_wheelSlices[i]['id'] == topMyCard) {
+          final int mult = (_wheelSlices[i]['mult'] as int?) ?? 2;
+          final int possibleWin = maxMyBet * mult;
+          final int totalSlotExposure = _getSlotExposureAmount(topMyCard, mult);
+          if (possibleWin <= max(myTotalBet * 2, 5000) &&
+              totalSlotExposure <= max(totalTrackedBet * 2, 10000)) {
             matchingIndices.add(i);
           }
         }
       }
       if (matchingIndices.isNotEmpty) {
         _winStreak++;
-        return matchingIndices[rand.nextInt(matchingIndices.length)];
+        return _finalizeSlicePick(
+          matchingIndices[rand.nextInt(matchingIndices.length)],
+          rand,
+        );
       }
     }
 
-    // কম বেট বা শূন্য বেট থাকা স্লাইস অগ্রাধিকার
-    int lowestBetVal = 1 << 60;
-    for (final v in _myBets.values) {
-      if (v < lowestBetVal) lowestBetVal = v;
-    }
-
-    final candidates = <int>[];
+    // স্লাইসগুলোর মধ্যে যে স্লটে বেট/পেআউট বেশি সেখানে নেগেটিভ ওয়েট দিয়ে রেন্ডম সিলেকশন
+    int maxExposure = 1;
     for (int i = 0; i < _wheelSlices.length; i++) {
-      final id = _wheelSlices[i]['id'].toString();
-      final betVal = _myBets[id] ?? 0;
-      if (mode == 0 && betVal == 0) {
-        candidates.add(i);
-      } else if (mode == 1 && betVal == lowestBetVal) {
-        candidates.add(i);
-      } else if (mode == 2 && betVal <= lowestBetVal) {
-        candidates.add(i);
+      final slice = _wheelSlices[i];
+      final String id = slice['id'].toString();
+      final int mult = (slice['mult'] as int?) ?? 2;
+      final int exp = _getSlotExposureAmount(id, mult);
+      if (exp > maxExposure) maxExposure = exp;
+    }
+
+    final List<int> weights = List<int>.filled(_wheelSlices.length, 1);
+    for (int i = 0; i < _wheelSlices.length; i++) {
+      final slice = _wheelSlices[i];
+      final String id = slice['id'].toString();
+      final int mult = (slice['mult'] as int?) ?? 2;
+      final int exp = _getSlotExposureAmount(id, mult);
+      final int betAmt = _getSlotBetAmount(id);
+
+      // যত বেশি বেট/পেআউট, তত কম চান্স
+      final double pressureRatio = (exp / maxExposure).clamp(0.0, 1.0);
+      int w = ((1.0 - pressureRatio) * 80).round() + 5;
+
+      if (strategyMode == 0) {
+        // মোড ০: শূন্য বা একদম কম বেটের স্লাইসে বাড়তি ওয়েট
+        if (betAmt == 0) w += 60;
+      } else if (strategyMode == 1) {
+        // মোড ১: হাই-মাল্টিপ্লায়ার ওভার-এক্সপোজড স্লাইসকে কঠোরভাবে এড়িয়ে চলা
+        if (exp > (totalTrackedBet * 1.2)) w = 1;
+      } else if (strategyMode == 2) {
+        // মোড ২: সেমি-র‍্যান্ডম ডিসপার্সড পিক (প্যাটার্ন ভাঙার জন্য)
+        w = rand.nextInt(35) + (betAmt == 0 ? 35 : 3);
+      } else {
+        // মোড ৩: লিস্ট-এক্সপোজার স্লাইসকে প্রাধান্য দেওয়া
+        w = exp == 0 ? 90 : (w ~/ 2).clamp(2, 40);
+      }
+
+      weights[i] = max(1, w);
+    }
+
+    int totalWeight = 0;
+    for (final w in weights) {
+      totalWeight += w;
+    }
+
+    int roll = rand.nextInt(totalWeight);
+    for (int i = 0; i < _wheelSlices.length; i++) {
+      roll -= weights[i];
+      if (roll < 0) {
+        return _finalizeSlicePick(i, rand);
       }
     }
 
-    if (candidates.isNotEmpty) {
-      return candidates[rand.nextInt(candidates.length)];
-    }
-    return rand.nextInt(_wheelSlices.length);
+    return _finalizeSlicePick(rand.nextInt(_wheelSlices.length), rand);
   }
-
   Future<void> _executeSpinRound() async {
     if (_isSpinning) return;
     _roomActivityTimer?.cancel();

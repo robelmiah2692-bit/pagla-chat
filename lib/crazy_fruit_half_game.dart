@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -122,7 +123,8 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
   int _todayWinnings = 0;
   int _spinCount = 0;
   bool _isSoundOn = true;
-
+  final AudioPlayer _bgPlayer =
+      AudioPlayer(); // 👈 ১. এখানে প্লেয়ার ডিক্লেয়ার করুন
   final Map<String, int> _myBets = {};
   final Map<String, int> _poolBets = {};
 
@@ -171,7 +173,27 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
 
     _loadUserProfile();
     _listenWinnersFromRtdb();
+    _initBackgroundMusic();
     _startSelectPhase();
+  }
+
+  Future<void> _initBackgroundMusic() async {
+    try {
+      await _bgPlayer.setReleaseMode(ReleaseMode.loop);
+      await _bgPlayer.setVolume(_isSoundOn ? 0.35 : 0.0);
+      await _bgPlayer.play(AssetSource('audio/crazy_fruit_bgm.mp3'));
+    } catch (e) {
+      debugPrint('CrazyFruitV2 BGM error: $e');
+    }
+  }
+
+  Future<void> _setSoundEnabled(bool enabled) async {
+    setState(() => _isSoundOn = enabled);
+    try {
+      await _bgPlayer.setVolume(enabled ? 0.35 : 0.0);
+    } catch (e) {
+      debugPrint('CrazyFruitV2 volume error: $e');
+    }
   }
 
   Future<void> _loadUserProfile() async {
@@ -239,8 +261,14 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
     }
   }
 
+  int _lastFruitMode = -1;
+  int _lastTargetIndex = -1;
+  int _fruitWinStreak = 0;
+  int _fruitLossStreak = 0;
+
   void _listenWinnersFromRtdb() {
     final ref = FirebaseDatabase.instance.ref('games/crazy_fruit_v2/winners');
+    _rtdbSub?.cancel();
     _rtdbSub = ref.onValue.listen((event) {
       final raw = event.snapshot.value;
       if (raw == null || !mounted || raw is! Map) return;
@@ -289,7 +317,8 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
       }
       setState(() {
         final s = _slots[_rng.nextInt(_slots.length)];
-        _poolBets[s.id] = (_poolBets[s.id] ?? 0) + (_rng.nextInt(12) + 2) * 5000;
+        _poolBets[s.id] =
+            (_poolBets[s.id] ?? 0) + (_rng.nextInt(12) + 2) * 5000;
 
         if (_rng.nextInt(100) < 55) {
           const wins = [5000, 20000, 50000, 100000, 250000];
@@ -341,23 +370,168 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
     await _syncDiamonds(-_selectedChip);
   }
 
+  int _getSlotPressure(String slotId, int mult) {
+    final int myBet = _myBets[slotId] ?? 0;
+    final int poolBet = _poolBets[slotId] ?? 0;
+    final int effectiveBet = poolBet > myBet ? poolBet : myBet;
+    return effectiveBet * mult;
+  }
+
+  int _finalizeFruitTarget(int idx) {
+    if (_slots.length > 1 &&
+        idx == _lastTargetIndex &&
+        _rng.nextInt(100) < 45) {
+      idx = (idx + 1 + _rng.nextInt(_slots.length - 1)) % _slots.length;
+    }
+    _lastTargetIndex = idx;
+    return idx;
+  }
+
+  /// মাস্টারমাইন্ড লজিক: মাল্টি-ইউজার বেট ও পেআউট চাপ অনুযায়ী রেন্ডম প্যাটার্ন-শিফটিং টার্গেট নির্বাচন
   int _chooseTargetIndex() {
     _spinCount++;
-    final betIndices = <int>[];
+    if (_slots.isEmpty) return 0;
+
+    int totalMyBet = 0;
+    int totalPoolBet = 0;
+    int activeBetSlots = 0;
+
+    for (final s in _slots) {
+      final int mBet = _myBets[s.id] ?? 0;
+      final int pBet = _poolBets[s.id] ?? 0;
+      totalMyBet += mBet;
+      totalPoolBet += (pBet > mBet ? pBet : mBet);
+      if (mBet > 0) activeBetSlots++;
+    }
+
+    if (totalMyBet <= 0 && totalPoolBet <= 0) {
+      return _finalizeFruitTarget(_rng.nextInt(_slots.length));
+    }
+
+    // সব স্লটে ইউজার বেট করলে সবচেয়ে কম পেআউট ঝুঁকির স্লট বেছে নেওয়া
+    if (activeBetSlots >= _slots.length) {
+      int bestIdx = 0;
+      int lowestPressure = 1 << 60;
+      for (int i = 0; i < _slots.length; i++) {
+        final s = _slots[i];
+        final int pressure = _getSlotPressure(s.id, s.mult);
+        if (pressure < lowestPressure) {
+          lowestPressure = pressure;
+          bestIdx = i;
+        }
+      }
+      _fruitWinStreak = 0;
+      return _finalizeFruitTarget(bestIdx);
+    }
+
+    // পরপর জিতলে ইউজারকে থামাতে শূন্য বা কম বেটের স্লটে রেন্ডম পিক
+    if (_fruitWinStreak >= 2) {
+      _fruitWinStreak = 0;
+      final zeroBetIndices = <int>[];
+      for (int i = 0; i < _slots.length; i++) {
+        if ((_myBets[_slots[i].id] ?? 0) == 0) {
+          zeroBetIndices.add(i);
+        }
+      }
+      if (zeroBetIndices.isNotEmpty) {
+        return _finalizeFruitTarget(
+          zeroBetIndices[_rng.nextInt(zeroBetIndices.length)],
+        );
+      }
+    }
+
+    // প্রতি রাউন্ডে মোড বদলানো যাতে ইউজার কোনো প্যাটার্ন ধরতে না পারে
+    int mode = _rng.nextInt(4);
+    if (mode == _lastFruitMode) {
+      mode = (mode + 1 + _rng.nextInt(3)) % 4;
+    }
+    _lastFruitMode = mode;
+
+    // মাঝে মাঝে ছোট/নিয়ন্ত্রিত হুক উইন দিয়ে আগ্রহ ধরে রাখা
+    bool allowHookWin = false;
+    if (_fruitLossStreak >= 3) {
+      allowHookWin = _rng.nextInt(100) < 24;
+    } else if (totalMyBet > 0 && totalMyBet <= _selectedChip * 2) {
+      allowHookWin = _rng.nextInt(100) < 11;
+    } else if (totalMyBet > 0) {
+      allowHookWin = _rng.nextInt(100) < 4;
+    }
+
+    if (allowHookWin) {
+      String topMySlot = '';
+      int maxMyBet = 0;
+      for (final s in _slots) {
+        final int b = _myBets[s.id] ?? 0;
+        if (b > maxMyBet) {
+          maxMyBet = b;
+          topMySlot = s.id;
+        }
+      }
+
+      if (topMySlot.isNotEmpty) {
+        final safeCandidates = <int>[];
+        for (int i = 0; i < _slots.length; i++) {
+          final s = _slots[i];
+          if (s.id == topMySlot) {
+            final int possibleMyWin = maxMyBet * s.mult;
+            final int slotPressure = _getSlotPressure(s.id, s.mult);
+            if (possibleMyWin <= max(totalMyBet * 2, 10000) &&
+                slotPressure <= max(totalPoolBet * 2, 25000)) {
+              safeCandidates.add(i);
+            }
+          }
+        }
+        if (safeCandidates.isNotEmpty) {
+          return _finalizeFruitTarget(
+            safeCandidates[_rng.nextInt(safeCandidates.length)],
+          );
+        }
+      }
+    }
+
+    // স্লটগুলোর মোট চাপ (pressure) হিসাব করে উল্টো ওয়েটে রেন্ডম নির্বাচন
+    int maxPressure = 1;
+    for (final s in _slots) {
+      final int p = _getSlotPressure(s.id, s.mult);
+      if (p > maxPressure) maxPressure = p;
+    }
+
+    final List<int> weights = List<int>.filled(_slots.length, 1);
     for (int i = 0; i < _slots.length; i++) {
-      if ((_myBets[_slots[i].id] ?? 0) > 0) {
-        betIndices.add(i);
+      final s = _slots[i];
+      final int myBet = _myBets[s.id] ?? 0;
+      final int pressure = _getSlotPressure(s.id, s.mult);
+
+      final double ratio = (pressure / maxPressure).clamp(0.0, 1.0);
+      int w = ((1.0 - ratio) * 80).round() + 5;
+
+      if (mode == 0) {
+        if (myBet == 0) w += 55;
+      } else if (mode == 1) {
+        if (pressure > max(totalPoolBet, 1)) w = 1;
+      } else if (mode == 2) {
+        w = _rng.nextInt(35) + (myBet == 0 ? 30 : 3);
+      } else {
+        w = pressure == 0 ? 85 : (w ~/ 2).clamp(2, 35);
+      }
+
+      weights[i] = max(1, w);
+    }
+
+    int totalWeight = 0;
+    for (final w in weights) {
+      totalWeight += w;
+    }
+
+    int roll = _rng.nextInt(totalWeight);
+    for (int i = 0; i < _slots.length; i++) {
+      roll -= weights[i];
+      if (roll < 0) {
+        return _finalizeFruitTarget(i);
       }
     }
 
-    if (betIndices.isNotEmpty) {
-      // ভিডিওর মতো বেট করা স্লটে জেতার সুযোগ রাখা
-      if (_spinCount % 3 == 0 || _rng.nextInt(100) < 28) {
-        return betIndices[_rng.nextInt(betIndices.length)];
-      }
-    }
-
-    return _rng.nextInt(_slots.length);
+    return _finalizeFruitTarget(_rng.nextInt(_slots.length));
   }
 
   Future<void> _startDrawingPhase() async {
@@ -416,8 +590,13 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
     final int payout = myBetOnWin > 0 ? myBetOnWin * chosen.mult : 0;
 
     if (payout > 0) {
+      _fruitWinStreak++;
+      _fruitLossStreak = 0;
       _todayWinnings += payout;
       await _syncDiamonds(payout);
+    } else if (myBetOnWin > 0) {
+      _fruitLossStreak++;
+      _fruitWinStreak = 0;
     }
 
     final List<_FruitMap> nextStrip = [
@@ -532,13 +711,13 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
   void dispose() {
     _clearTimers();
     _rtdbSub?.cancel();
+    _bgPlayer.dispose();
     super.dispose();
   }
 
   String _chipText(int v) => v >= 1000 ? '${v ~/ 1000}K' : '$v';
 
-  
- @override
+  @override
   Widget build(BuildContext context) {
     final screenH = MediaQuery.of(context).size.height;
 
@@ -653,8 +832,7 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
             ),
 
             // রাউন্ড শেষে রেজাল্ট ও টপ-৩ উইনার সেটেলমেন্ট পপ-আপ
-            if (_showResultPopup && _winItem != null)
-              _buildSettlementPopup(),
+            if (_showResultPopup && _winItem != null) _buildSettlementPopup(),
           ],
         ),
       ),
@@ -711,7 +889,7 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
       child: Row(
         children: [
           GestureDetector(
-            onTap: () => setState(() => _isSoundOn = !_isSoundOn),
+            onTap: () => _setSoundEnabled(!_isSoundOn),
             child: Container(
               width: 27,
               height: 27,
@@ -739,7 +917,6 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  
                   const Text('💎', style: TextStyle(fontSize: 11)),
                   const SizedBox(width: 2),
                   Flexible(
@@ -887,7 +1064,7 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
     );
   }
 
- Widget _buildSlotCard(int idx) {
+  Widget _buildSlotCard(int idx) {
     final item = _slots[idx];
     final int myBet = _myBets[item.id] ?? 0;
     final bool active = _highlightIdx == idx;
@@ -946,9 +1123,8 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
                   maxLines: 1,
                   softWrap: false,
                   style: TextStyle(
-                    color: active
-                        ? const Color(0xFF2B1206)
-                        : Colors.amberAccent,
+                    color:
+                        active ? const Color(0xFF2B1206) : Colors.amberAccent,
                     fontSize: 11.5,
                     height: 1.0,
                     fontWeight: FontWeight.w800,
@@ -1036,11 +1212,13 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
       ),
     );
   }
+
   // ২. এই মেথডটি _CrazyFruitGameV2State ক্লাসের ভেতরে থাকবে:
   Widget _buildTickerBar() {
     if (_tickerList.isEmpty) return const SizedBox.shrink();
     return _ScrollingHeadlineTicker(items: _tickerList);
   }
+
   Widget _buildChipBar() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -1166,7 +1344,8 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
       ),
     );
   }
- Widget _buildSettlementPopup() {
+
+  Widget _buildSettlementPopup() {
     final item = _winItem!;
     final bool won = _lastWinAmount > 0;
 
@@ -1387,6 +1566,7 @@ class _CrazyFruitGameV2State extends State<CrazyFruitGameV2> {
     );
   }
 }
+
 // ১. এই ক্লাসটি ফাইলের টপ-লেভেলে (অন্য কোনো ক্লাসের বাইরে) থাকবে:
 class _ScrollingHeadlineTicker extends StatefulWidget {
   final List<_FruitMap> items;

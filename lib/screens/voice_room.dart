@@ -227,591 +227,599 @@ class _VoiceRoomState extends State<VoiceRoom>
       0; // আপনার রুমে ডায়মন্ড ব্যালেন্সের ভ্যারিয়েবল থাকলে সেটির মান এখানে রাখবেন
   bool isTeenPattiOpen = false;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance
-        .addObserver(this); // 🔥 লাইফসাইকেল ট্র্যাক করার জন্য যোগ করা হলো
-    WakelockPlus.enable(); // স্ক্রিন যাতে অফ না হয়
-    _startDutyTimeTracking();
-// 🔥 ১. নতুন রুমে প্রবেশের আগেই পুরাতন রুমের আইডি মিল না থাকলে ফোর্স এক্সিট কল করা
-    if (RoomManager().activeRoomId != null &&
-        RoomManager().activeRoomId != widget.roomId) {
-      debugPrint(
-          "🔄 [RoomSwitch] Switching from old room (${RoomManager().activeRoomId}) to new room (${widget.roomId}). Forcing exit on old room first...");
-      RoomManager().forceExitOldRoom();
-    }
+ @override
+void initState() {
+  super.initState();
+  WidgetsBinding.instance.addObserver(this);
+  WakelockPlus.enable();
+  _startDutyTimeTracking();
 
-    // সংরক্ষণের জন্য পুরাতন রুম আইডি ক্যাশ করে রাখা (ক্লিনআপের সময় কাজে লাগবে)
-    final String currentRoomIdForCleanup = widget.roomId;
+  // ১. নতুন রুমে প্রবেশের আগেই পুরাতন রুমের আইডি মিল না থাকলে ফোর্স এক্সিট কল করা
+  if (RoomManager().activeRoomId != null &&
+      RoomManager().activeRoomId != widget.roomId) {
+    RoomManager().forceExitOldRoom();
+  }
 
-    // ২. ক্লিনআপ লজিক সেট করা (পুরাতন রুম থেকে বের হওয়ার সময় এটি ট্রিগার হবে)
-    RoomManager().onForceExit = () {
-      if (mounted) {
-        _stopAndSaveDutyTime();
-        _removeUserFromViewers();
-        _clearUserLiveStatus();
+  final String currentRoomIdForCleanup = widget.roomId;
 
-        if (currentSeatIndex != -1) {
-          // পুরাতন রুমের সিট ক্লিয়ার করা
-          _roomService.updateSeatData(
-              roomId: currentRoomIdForCleanup,
-              seatIndex: currentSeatIndex,
-              uName: "",
-              uImage: "",
-              isOccupied: false);
+  // ২. ক্লিনআপ লজিক সেট করা
+  RoomManager().onForceExit = () {
+    if (mounted) {
+      _stopAndSaveDutyTime();
+      _removeUserFromViewers();
+      _clearUserLiveStatus();
 
-          FirebaseFirestore.instance
-              .collection('rooms')
-              .doc(currentRoomIdForCleanup)
-              .collection('seats')
-              .doc(currentSeatIndex.toString())
-              .update({
-            'isOccupied': false,
-            'userName': '',
-            'userImage': '',
-            'status': 'empty',
-            'isMicOn': false
-          });
-        }
-        _activeManager.stopTimer();
+      if (currentSeatIndex != -1) {
+        _roomService.updateSeatData(
+            roomId: currentRoomIdForCleanup,
+            seatIndex: currentSeatIndex,
+            uName: "",
+            uImage: "",
+            isOccupied: false);
+
+        FirebaseFirestore.instance
+            .collection('rooms')
+            .doc(currentRoomIdForCleanup)
+            .collection('seats')
+            .doc(currentSeatIndex.toString())
+            .update({
+          'isOccupied': false,
+          'userName': '',
+          'userImage': '',
+          'status': 'empty',
+          'isMicOn': false
+        });
       }
-    };
-
-    // ৩. বর্তমান নতুন রুম আইডি সেট করা
-    RoomManager().activeRoomId = widget.roomId;
-
-    _loadSavedMusicOnStart(); // ✅ অ্যাপ বা রুম চালুর সাথে সাথে গান লোড করে নেওয়া
-
-    // ফায়ারবেস রিয়েলটাইম ডাটাবেজ স্ট্রিম ইনিশিয়ালাইজেশন (এখানে .asBroadcastStream() যোগ করুন)
-    roomDatabaseStream = FirebaseDatabase.instance
-        .ref('rooms/${widget.roomId}')
-        .onValue
-        .asBroadcastStream(); // 👈 এই জায়গাতে যুক্ত করতে হবে
-    _roomNameScrollController = ScrollController();
-
-    // স্মুথ ইনফিনিট মারকিউ অ্যানিমেশন কন্ট্রোলার
-    _marqueeController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 8),
-    )..repeat();
-
-    _setupAgoraAndRipple();
-
-    listenForSoulmateRequests();
-    listenForMarriageRequests();
-
-    // ১. সবার আগে স্টেট সেভ করে নিন
-    bool isComingFromBubble = FloatingBubbleService.isMinimized;
-
-    // --- ১. মিনিমাইজড ডাটা রিকভারি লজিক ---
-    if (FloatingBubbleService.isMinimized) {
-      currentSeatIndex = RoomManager().currentSeatIndex;
-
-      // শুধু ওভারলে উইজেট সরাব, কিন্তু isMinimized ফ্ল্যাগ ধরে রাখব যাতে নিচের চেক কাজ করে
-      FloatingBubbleService.clearOverlayOnly();
-
-      // কাজ শেষে একেবারে সেফ টাইমে isMinimized ফলস করে দেবো
-      Future.delayed(const Duration(milliseconds: 500), () {
-        FloatingBubbleService.isMinimized = false;
-      });
-    } else {
-      RoomManager().reset();
-      RoomManager().activeRoomId = widget.roomId;
+      _activeManager.stopTimer();
     }
-    // 👈 [অপ্টিমাইজড ১] রুম গিফট লিসেনার (ভেরিয়েবলে স্টোর করা হলো যাতে ডিসপোজ করা যায়)
-    _roomSnapshotSubscription = FirebaseFirestore.instance
-        .collection('rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen((snapshot) {
-      if (!mounted || !snapshot.exists) return;
+  };
 
-      var data = snapshot.data();
-      if (data != null && data.containsKey('last_gift')) {
-        var giftData = data['last_gift'];
-        int currentCount =
-            int.tryParse(giftData['count']?.toString() ?? "0") ?? 0;
+  // ৩. বর্তমান নতুন রুম আইডি সেট করা
+  RoomManager().activeRoomId = widget.roomId;
 
+  _roomNameScrollController = ScrollController();
+
+  // স্মুথ ইনফিনিট মারকিউ অ্যানিমেশন কন্ট্রোলার
+  _marqueeController = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  )..repeat();
+
+  // সিটের প্রাথমিক অ্যারে তৈরি করা
+  seats = List.generate(
+    20,
+    (index) => {
+      "isOccupied": false,
+      "userName": "",
+      "userImage": "",
+      "userFrame": "",
+      "status": "empty",
+      "giftCount": 0,
+      "isMicOn": false,
+      "isTalking": false,
+      "userId": "",
+      "uID": "",
+      "agorauID": "",
+      "vip_xp": 0,
+    },
+  );
+
+  // 🔴 [মার্ক করা অংশ]: পেজ ওপেন হওয়ার প্রথম ফ্রেমের পর ধাপে ধাপে ভারী কাজ শুরু করা
+  // এতে ট্রানজিশনে ফ্রেম স্কিপ কমে, কিন্তু কোনো ডাটা বা ফিচার বাদ পড়ে না
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    _initRoomResourcesSmoothly();
+  });
+}
+
+Future<void> _initRoomResourcesSmoothly() async {
+  if (!mounted) return;
+
+  // ধাপ ১: রিয়েলটাইম ডাটাবেজ স্ট্রিম ও লিসেনার শুরু করা
+  roomDatabaseStream = FirebaseDatabase.instance
+      .ref('rooms/${widget.roomId}')
+      .onValue
+      .asBroadcastStream();
+
+  _setupSeatListener();
+  _setupRoomGiftAndEndListeners();
+  listenForSoulmateRequests();
+  listenForMarriageRequests();
+  _initGlobalVideoGiftListener();
+
+  // মিনিমাইজড ডাটা রিকভারি লজিক
+  bool isComingFromBubble = FloatingBubbleService.isMinimized;
+  if (FloatingBubbleService.isMinimized) {
+    currentSeatIndex = RoomManager().currentSeatIndex;
+    FloatingBubbleService.clearOverlayOnly();
+
+    Future.delayed(const Duration(milliseconds: 500), () {
+      FloatingBubbleService.isMinimized = false;
+    });
+  } else {
+    RoomManager().reset();
+    RoomManager().activeRoomId = widget.roomId;
+  }
+
+  if (!isComingFromBubble) {
+    _addUserToViewers();
+    showMyOwnEntry();
+
+    FirebaseFirestore.instance.collection('rooms').doc(widget.roomId).update({
+      'userCount': FieldValue.increment(1),
+    }).catchError(
+        (e) => debugPrint("❌ রুমে ঢোকার সময় কাউন্ট বাড়াতে সমস্যা: $e"));
+  }
+
+  FirebaseDatabase.instance
+      .ref('rooms/${widget.roomId}/latestVideoGift')
+      .remove();
+
+  // ধাপ ২: মিউজিক ও ইউজার আইডি/রুম ডাটা লোড করা
+  _loadSavedMusicOnStart();
+  _fetchMyuID().then((_) {
+    if (!mounted) return;
+
+    bool isUserValidForXp =
+        uID.isNotEmpty && FirebaseAuth.instance.currentUser != null;
+
+    if (isUserValidForXp) {
+      _activeManager.startTimer(
+        uID: uID,
+        authUID: FirebaseAuth.instance.currentUser?.uid ?? "",
+        email: FirebaseAuth.instance.currentUser?.email ?? "",
+        minutesInterval: 20,
+        xpAmount: 1,
+      );
+    }
+
+    if (!FloatingBubbleService.isMinimized) {
+      _updateUserLiveStatus(widget.roomId);
+      _fetchRoomData();
+      _checkIfFollowing();
+    }
+
+    if (uID.isNotEmpty || FirebaseAuth.instance.currentUser != null) {
+      RoomInviteService.listenForInvites(
+        context: context,
+        roomId: widget.roomId,
+        currentUserId: uID,
+        currentAuthUid: FirebaseAuth.instance.currentUser?.uid ?? "",
+        onJoinSeat: (seatIndex) {
+          sitOnSeat(seatIndex);
+        },
+      );
+    }
+  });
+
+  // ধাপ ৩: পেজ ট্রানজিশন শেষ হওয়ার পর Agora ইনিশিয়ালাইজ করা
+  await Future.delayed(const Duration(milliseconds: 120));
+  if (!mounted) return;
+  _setupAgoraAndRipple();
+}
+
+void _setupSeatListener() {
+  _seatSubscription?.cancel();
+  _seatSubscription = FirebaseDatabase.instance
+      .ref('rooms/${widget.roomId}/seats')
+      .onValue
+      .listen((event) async {
+    if (!mounted) return;
+
+    final data = event.snapshot.value;
+
+    if (data == null && seats.any((s) => s["isOccupied"] == true)) {
+      debugPrint(
+          "⚠️ [SafetyGuard] Ignored null seat snapshot to prevent sudden clearing.");
+      return;
+    }
+
+    final updatedSeats = List.generate(
+      20,
+      (index) => <String, dynamic>{
+        "isOccupied": false,
+        "userName": "",
+        "userImage": "",
+        "userFrame": "",
+        "status": "empty",
+        "giftCount": 0,
+        "isMicOn": false,
+        "isTalking": false,
+        "userId": "",
+        "uID": "",
+        "agorauID": "",
+        "vip_xp": 0,
+      },
+    );
+
+    if (data != null) {
+      Map<dynamic, dynamic> dataMap;
+      try {
+        dataMap = (data is Map) ? data : (data as List).asMap();
+      } catch (_) {
+        return;
+      }
+
+      dataMap.forEach((key, value) {
+        int? index = int.tryParse(key.toString());
+        if (index != null && index >= 0 && index < 20 && value != null) {
+          final seatMap = Map<dynamic, dynamic>.from(value as Map);
+
+          if (seatMap["isOccupied"] == true &&
+              (seatMap["authUID"] != null ||
+                  seatMap["userId"] != null ||
+                  seatMap["uID"] != null)) {
+            updatedSeats[index]["isOccupied"] = true;
+            updatedSeats[index]["userName"] =
+                seatMap["name"] ?? seatMap["userName"] ?? "";
+            updatedSeats[index]["userImage"] =
+                seatMap["profilePic"] ?? seatMap["userImage"] ?? "";
+            updatedSeats[index]["userFrame"] =
+                seatMap["activeFrameUrl"] ?? seatMap["userFrame"] ?? "";
+            updatedSeats[index]["isMicOn"] = seatMap["isMicOn"] ?? false;
+            updatedSeats[index]["isTalking"] = seatMap["isTalking"] ?? false;
+            updatedSeats[index]["userId"] =
+                seatMap["authUID"] ?? seatMap["userId"] ?? "";
+            updatedSeats[index]["uID"] = seatMap["uID"] ?? "";
+            updatedSeats[index]["agorauID"] =
+                seatMap["agorauID"]?.toString() ?? "";
+            updatedSeats[index]["giftCount"] =
+                int.tryParse(seatMap["giftCount"]?.toString() ?? "0") ?? 0;
+            updatedSeats[index]["vip_xp"] = int.tryParse(
+                    seatMap["vip_xp"]?.toString() ??
+                        seatMap["xp"]?.toString() ??
+                        "0") ??
+                0;
+          }
+        }
+      });
+    }
+
+    int foundSeatIndex = -1;
+    String currentAuthUid = FirebaseAuth.instance.currentUser?.uid ?? "";
+
+    for (int i = 0; i < updatedSeats.length; i++) {
+      bool isThisMe = (updatedSeats[i]["userId"] == currentAuthUid) ||
+          (myuID.isNotEmpty &&
+              updatedSeats[i]["uID"].toString() == myuID.toString());
+
+      if (isThisMe && updatedSeats[i]["isOccupied"] == true) {
+        foundSeatIndex = i;
+        break;
+      }
+    }
+
+    if (currentSeatIndex != -1 && foundSeatIndex == -1) {
+      debugPrint("🚨 My seat is cleared from server. Stopping Agora...");
+      await _agoraManager.switchToAudienceMode();
+
+      if (mounted) {
+        setState(() {
+          currentSeatIndex = -1;
+          isMicOn = false;
+        });
+      }
+    } else {
+      currentSeatIndex = foundSeatIndex;
+    }
+
+    gameJoinedUsers = updatedSeats
+        .where((s) => s["isOccupied"] == true)
+        .map(
+            (s) => {"name": s["userName"], "avatar": s["userImage"]})
+        .toList();
+
+    if (currentSeatIndex != -1) {
+      listenForMarriageRequests();
+    }
+
+    final bool isSeatDataChanged = _hasSeatChanged(seats, updatedSeats);
+
+    if (mounted && isSeatDataChanged) {
+      setState(() {
+        seats = updatedSeats;
+      });
+    }
+  });
+}
+
+bool _hasSeatChanged(
+  List oldSeats,
+  List newSeats,
+) {
+  if (oldSeats.length != newSeats.length) return true;
+  for (int i = 0; i < newSeats.length; i++) {
+    final a = oldSeats[i];
+    final b = newSeats[i];
+    if (a["isOccupied"] != b["isOccupied"] ||
+        a["userName"] != b["userName"] ||
+        a["userImage"] != b["userImage"] ||
+        a["userFrame"] != b["userFrame"] ||
+        a["giftCount"] != b["giftCount"] ||
+        a["isMicOn"] != b["isMicOn"] ||
+        a["isTalking"] != b["isTalking"] ||
+        a["userId"] != b["userId"] ||
+        a["uID"] != b["uID"] ||
+        a["agorauID"] != b["agorauID"] ||
+        a["vip_xp"] != b["vip_xp"]) {
+      return true;
+    }
+  }
+  return false;
+}
+void _setupRoomGiftAndEndListeners() {
+  _roomSnapshotSubscription?.cancel();
+  _roomSnapshotSubscription = FirebaseFirestore.instance
+      .collection('rooms')
+      .doc(widget.roomId)
+      .snapshots()
+      .listen((snapshot) {
+    if (!mounted || !snapshot.exists) return;
+
+    var data = snapshot.data();
+    if (data != null && data.containsKey('last_gift')) {
+      var giftData = data['last_gift'];
+      int currentCount =
+          int.tryParse(giftData['count']?.toString() ?? "0") ?? 0;
+
+      if (scores['global_room_gift'] != currentCount) {
         setState(() {
           scores['global_room_gift'] = currentCount;
         });
       }
-    });
+    }
+  });
 
-    // ২. ইউজার এবং রুম ডাটা চেক
-    _fetchMyuID().then((_) {
-      bool isUserValidForXp =
-          uID.isNotEmpty && FirebaseAuth.instance.currentUser != null;
+  _roomEndedSub?.cancel();
+  _roomEndedSub = FirebaseFirestore.instance
+      .collection('rooms')
+      .doc(widget.roomId)
+      .snapshots()
+      .listen((snapshot) {
+    if (snapshot.exists && mounted) {
+      var data = snapshot.data() as Map<String, dynamic>;
+      bool isActive = data['isActive'] ?? true;
 
-      if (isUserValidForXp) {
-        _activeManager.startTimer(
-          uID: uID,
-          authUID: FirebaseAuth.instance.currentUser?.uid ?? "",
-          email: FirebaseAuth.instance.currentUser?.email ?? "",
-          minutesInterval: 20,
-          xpAmount: 1,
-        );
-      }
+      if (myuID.isEmpty) return;
 
-      if (!FloatingBubbleService.isMinimized) {
-        _updateUserLiveStatus(widget.roomId);
-        _fetchRoomData();
-        _checkIfFollowing();
-      }
+      String dbOwnerId = data['ownerId']?.toString() ?? "";
+      List<dynamic> adminListFromDb = data['admins'] ?? [];
+      List<String> adminIds =
+          adminListFromDb.map((e) => e.toString()).toList();
 
-      // 🚀 **ইনভাইট লিসেনার (এখানে uID এবং authUID উভয়ই পাস করা হলো যাতে কোনোভাবেই মিস না হয়)**
-      if (uID.isNotEmpty || FirebaseAuth.instance.currentUser != null) {
-        RoomInviteService.listenForInvites(
+      bool isOwnerOrAdmin = (myuID == dbOwnerId || adminIds.contains(myuID));
+
+      if (!isActive && !isOwnerOrAdmin) {
+        showDialog(
           context: context,
-          roomId: widget.roomId,
-          currentUserId: uID, // আপনার অ্যাপের নিজস্ব uID
-          currentAuthUid: FirebaseAuth.instance.currentUser?.uid ??
-              "", // ফায়ারবেসের আসল uid
-          onJoinSeat: (seatIndex) {
-            sitOnSeat(seatIndex);
-          },
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF1A1A2E),
+            title:
+                const Text("Room Ended", style: TextStyle(color: Colors.white)),
+            content: const Text("The owner has closed the room.",
+                style: TextStyle(color: Colors.white70)),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop();
+                },
+                child:
+                    const Text("OK", style: TextStyle(color: Colors.blueAccent)),
+              ),
+            ],
+          ),
         );
-      } else {}
-    });
-    FirebaseDatabase.instance
-        .ref('rooms/${widget.roomId}/latestVideoGift')
-        .remove();
-
-    _initGlobalVideoGiftListener();
-
-    if (!isComingFromBubble) {
-      _addUserToViewers();
-      showMyOwnEntry();
-
-      FirebaseFirestore.instance.collection('rooms').doc(widget.roomId).update({
-        'userCount': FieldValue.increment(1),
-      }).catchError(
-          (e) => debugPrint("❌ রুমে ঢোকার সময় কাউন্ট বাড়াতে সমস্যা: $e"));
+      }
     }
+  });
+}
 
-    // ৫. ১২টি সিটের ইনিশিয়ালাইজেশন (০ থেকে ১১)
-    seats = List.generate(
-        20,
-        (index) => {
-              "isOccupied": false,
-              "userName": "",
-              "userImage": "",
-              "userFrame": "",
-              "status": "empty",
-              "giftCount": 0,
-              "isMicOn": false,
-              "isTalking": false,
-              "userId": "",
-              "uID": "",
-              "agorauID": "",
-              "vip_xp": 0, // 👈 এখানেও যোগ করে দিন
-            });
+Future<void> _checkIfFollowing() async {
+  final currentUser = FirebaseAuth.instance.currentUser;
+  if (currentUser == null) return;
 
-    _seatSubscription = FirebaseDatabase.instance
-        .ref('rooms/${widget.roomId}/seats')
-        .onValue
-        .listen((event) async {
-      if (!mounted) return;
+  try {
+    var userQuery = await FirebaseFirestore.instance
+        .collection('users')
+        .where('authUID', isEqualTo: currentUser.uid)
+        .limit(1)
+        .get();
 
-      final data = event.snapshot.value;
+    if (userQuery.docs.isNotEmpty) {
+      String myuID = userQuery.docs.first.id;
 
-      // 🔥 সেফটি গার্ড ১: ফায়ারবেস থেকে যদি কোনো কারণে সাময়িকভাবে null ডেটা আসে,
-      // তবে আগের সিটগুলো হুট করে মুছে ফেলা যাবে না! এই চেকটিই সবাইকে গায়েব হওয়া থেকে বাঁচায়।
-      if (data == null && seats.any((s) => s["isOccupied"] == true)) {
-        debugPrint(
-            "⚠️ [SafetyGuard] Ignored null seat snapshot to prevent sudden clearing.");
-        return;
-      }
-
-      // ১. সর্বদা ২০টি সিটের একটি ফ্রেশ এবং ক্লিন লিস্ট তৈরি করা
-      List<Map<String, dynamic>> updatedSeats = List.generate(
-        20,
-        (index) => {
-          "isOccupied": false,
-          "userName": "",
-          "userImage": "",
-          "userFrame": "",
-          "status": "empty",
-          "giftCount": 0,
-          "isMicOn": false,
-          "isTalking": false,
-          "userId": "",
-          "uID": "",
-          "agorauID": "",
-          "vip_xp": 0,
-        },
-      );
-
-      // ২. ফায়ারবেস থেকে ডেটা আসলে তা ম্যাপে বসানো
-      if (data != null) {
-        Map<dynamic, dynamic> dataMap;
-        try {
-          dataMap = (data is Map) ? data : (data as List).asMap();
-        } catch (_) {
-          return; // ফর্মেট ভুল হলে ক্র্যাশ এড়াতে রিটার্ন করবে
-        }
-
-        dataMap.forEach((key, value) {
-          int? index = int.tryParse(key.toString());
-          if (index != null && index >= 0 && index < 20 && value != null) {
-            final seatMap = Map<dynamic, dynamic>.from(value as Map);
-
-            if (seatMap["isOccupied"] == true &&
-                (seatMap["authUID"] != null ||
-                    seatMap["userId"] != null ||
-                    seatMap["uID"] != null)) {
-              updatedSeats[index]["isOccupied"] = true;
-              updatedSeats[index]["userName"] =
-                  seatMap["name"] ?? seatMap["userName"] ?? "";
-              updatedSeats[index]["userImage"] =
-                  seatMap["profilePic"] ?? seatMap["userImage"] ?? "";
-              updatedSeats[index]["userFrame"] =
-                  seatMap["activeFrameUrl"] ?? seatMap["userFrame"] ?? "";
-              updatedSeats[index]["isMicOn"] = seatMap["isMicOn"] ?? false;
-              updatedSeats[index]["isTalking"] = seatMap["isTalking"] ?? false;
-              updatedSeats[index]["userId"] =
-                  seatMap["authUID"] ?? seatMap["userId"] ?? "";
-              updatedSeats[index]["uID"] = seatMap["uID"] ?? "";
-              updatedSeats[index]["agorauID"] =
-                  seatMap["agorauID"]?.toString() ?? "";
-              updatedSeats[index]["giftCount"] =
-                  int.tryParse(seatMap["giftCount"]?.toString() ?? "0") ?? 0;
-              updatedSeats[index]["vip_xp"] = int.tryParse(
-                      seatMap["vip_xp"]?.toString() ??
-                          seatMap["xp"]?.toString() ??
-                          "0") ??
-                  0;
-            }
-          }
-        });
-      }
-
-      // ৩. বর্তমান ইউজারের সিট ইনডেক্স খুঁজে বের করা
-      int foundSeatIndex = -1;
-      String currentAuthUid = FirebaseAuth.instance.currentUser?.uid ?? "";
-
-      for (int i = 0; i < updatedSeats.length; i++) {
-        bool isThisMe = (updatedSeats[i]["userId"] == currentAuthUid) ||
-            (myuID.isNotEmpty &&
-                updatedSeats[i]["uID"].toString() == myuID.toString());
-
-        if (isThisMe && updatedSeats[i]["isOccupied"] == true) {
-          foundSeatIndex = i;
-          break;
-        }
-      }
-
-      if (currentSeatIndex != -1 && foundSeatIndex == -1) {
-        debugPrint("🚨 My seat is cleared from server. Stopping Agora...");
-        await _agoraManager.switchToAudienceMode();
-
-        if (mounted) {
-          setState(() {
-            currentSeatIndex = -1;
-            isMicOn = false;
-          });
-        }
-      } else {
-        currentSeatIndex = foundSeatIndex;
-      }
-
-      // ৪. গেম এবং অন্যান্য ইউজার লিস্ট আপডেট
-      gameJoinedUsers = updatedSeats
-          .where((s) => s["isOccupied"] == true)
-          .map((s) => {"name": s["userName"], "avatar": s["userImage"]})
-          .toList();
-
-      if (currentSeatIndex != -1) {
-        listenForMarriageRequests();
-      }
-
-      // ৫. অপ্রয়োজনীয় রি-রেন্ডারিং এড়ানো
-      bool isSeatDataChanged = true;
-      try {
-        isSeatDataChanged = jsonEncode(seats) != jsonEncode(updatedSeats);
-      } catch (_) {}
-
-      if (mounted && isSeatDataChanged) {
-        setState(() {
-          seats = updatedSeats;
-        });
-      }
-    });
-    _roomEndedSub?.cancel();
-    _roomEndedSub = FirebaseFirestore.instance
-        .collection('rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen((snapshot) {
-      if (snapshot.exists && mounted) {
-        var data = snapshot.data() as Map<String, dynamic>;
-        bool isActive = data['isActive'] ?? true;
-
-        // চেক করুন myuID খালি কি না
-        if (myuID.isEmpty) return; // আইডি না আসা পর্যন্ত পপ-আপ দেখাবে না
-
-        String dbOwnerId = data['ownerId']?.toString() ?? "";
-        List<dynamic> adminListFromDb = data['admins'] ?? [];
-        List<String> adminIds =
-            adminListFromDb.map((e) => e.toString()).toList();
-
-        bool isOwnerOrAdmin = (myuID == dbOwnerId || adminIds.contains(myuID));
-
-        if (!isActive && !isOwnerOrAdmin) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: const Color(0xFF1A1A2E),
-              title: const Text("Room Ended",
-                  style: TextStyle(color: Colors.white)),
-              content: const Text("The owner has closed the room.",
-                  style: TextStyle(color: Colors.white70)),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text("OK",
-                      style: TextStyle(color: Colors.blueAccent)),
-                ),
-              ],
-            ),
-          );
-        }
-      }
-    });
-  }
-
-  // এই ফাংশনটি initState এর ক্লোজিং ব্র্যাকেটের নিচে বসাবেন
-  Future<void> _checkIfFollowing() async {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser == null) return;
-
-    try {
-      // ইউজারের ডাটা পাথ অনুযায়ী uID খুঁজে বের করা
-      var userQuery = await FirebaseFirestore.instance
-          .collection('users')
-          .where('authUID', isEqualTo: currentUser.uid)
-          .limit(1)
+      var roomDoc = await FirebaseFirestore.instance
+          .collection('rooms')
+          .doc(widget.roomId)
           .get();
 
-      if (userQuery.docs.isNotEmpty) {
-        String myuID = userQuery.docs.first.id; // আপনার ৬-ডিজিটের আইডি
+      if (roomDoc.exists && mounted) {
+        var data = roomDoc.data();
+        List followersList = data?['followers'] ?? [];
+        int countFromDb = data?['followerCount'] ?? 0;
 
-        var roomDoc = await FirebaseFirestore.instance
-            .collection('rooms')
-            .doc(widget.roomId)
-            .get();
-
-        if (roomDoc.exists && mounted) {
-          var data = roomDoc.data();
-          List followersList = data?['followers'] ?? [];
-          int countFromDb = data?['followerCount'] ?? 0;
-
-          setState(() {
-            // যদি লিস্টে আপনার আইডি থাকে তবে isFollowing true হবে
-            isFollowing = followersList.contains(myuID);
-            followerCount = countFromDb;
-          });
-        }
+        setState(() {
+          isFollowing = followersList.contains(myuID);
+          followerCount = countFromDb;
+        });
       }
-    } catch (e) {}
+    }
+  } catch (_) {}
+}
+
+void _startDutyTimeTracking() {
+  if (_isTrackingTime) return;
+
+  _roomEntryTime = DateTime.now();
+  _isTrackingTime = true;
+}
+
+Future<void> _stopAndSaveDutyTime() async {
+  if (!_isTrackingTime || _roomEntryTime == null) {
+    return;
   }
 
-  // রুম এন্ট্রি বা পেজ ওপেন হওয়ার সাথে সাথে টাইমার চালু করা
-  void _startDutyTimeTracking() {
-    if (_isTrackingTime) return;
-
-    _roomEntryTime = DateTime.now();
-    _isTrackingTime = true;
-    debugPrint(
-        "⏱️ [DutyTimer] SUCCESS: Started tracking time at: $_roomEntryTime");
+  String currentAuthUid = FirebaseAuth.instance.currentUser?.uid ?? "";
+  if (currentAuthUid.isEmpty) {
+    return;
   }
 
-  // রুম থেকে বের হওয়ার সময় বা dispose-এ সরাসরি Auth দিয়ে uID খুঁজে ফায়ারস্টোরে সেভ করা
-  Future<void> _stopAndSaveDutyTime() async {
-    debugPrint(
-        "🛑 [DutyTimer] _stopAndSaveDutyTime called. isTracking: $_isTrackingTime");
+  try {
+    String resolvedUID = "";
+    var userQuery = await FirebaseFirestore.instance
+        .collection('users')
+        .where('authUID', isEqualTo: currentAuthUid)
+        .limit(1)
+        .get();
 
-    if (!_isTrackingTime || _roomEntryTime == null) {
-      debugPrint(
-          "⚠️ [DutyTimer] Tracking skipped: Tracking not active or entry time is null.");
+    if (userQuery.docs.isNotEmpty) {
+      resolvedUID = userQuery.docs.first.data()['uID']?.toString() ?? "";
+    }
+
+    if (resolvedUID.isEmpty) {
+      resolvedUID =
+          userQuery.docs.isNotEmpty ? userQuery.docs.first.id : currentAuthUid;
+    }
+
+    Duration spentDuration = DateTime.now().difference(_roomEntryTime!);
+    int spentSeconds = spentDuration.inSeconds;
+
+    _isTrackingTime = false;
+    _roomEntryTime = null;
+
+    if (spentSeconds < 5) {
       return;
     }
 
-    // ১. ফায়ারবেস অথ থেকে আসল authUID বের করা
-    String currentAuthUid = FirebaseAuth.instance.currentUser?.uid ?? "";
-    if (currentAuthUid.isEmpty) {
-      debugPrint("❌ [DutyTimer] No authenticated user found!");
-      return;
+    int minutesToAdd = (spentSeconds / 60).clamp(1, 99999).toInt();
+
+    DocumentReference userDocRef =
+        FirebaseFirestore.instance.collection('users').doc(resolvedUID.toString());
+
+    DocumentSnapshot snapshot = await userDocRef.get();
+    int existingMinutes = 0;
+
+    if (snapshot.exists && snapshot.data() != null) {
+      var data = snapshot.data() as Map<String, dynamic>;
+      existingMinutes = data['totalRoomMinutes'] ?? 0;
     }
 
-    try {
-      // ২. authUID দিয়ে সরাসরি ফায়ারস্টোর থেকে ইউজারের নিজস্ব সংক্ষিপ্ত uID খুঁজে বের করা
-      String resolvedUID = "";
-      var userQuery = await FirebaseFirestore.instance
-          .collection('users')
-          .where('authUID', isEqualTo: currentAuthUid)
-          .limit(1)
-          .get();
+    int totalMinutes = existingMinutes + minutesToAdd;
+    double totalHours = totalMinutes / 60.0;
 
-      if (userQuery.docs.isNotEmpty) {
-        resolvedUID = userQuery.docs.first.data()['uID']?.toString() ?? "";
-      }
+    await userDocRef.set({
+      'totalRoomMinutes': totalMinutes,
+      'totalRoomHours': double.parse(totalHours.toStringAsFixed(2)),
+      'lastActiveRoom': widget.roomId,
+      'lastActiveTime': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  } catch (_) {}
+}
 
-      // যদি এভাবে না পাওয়া যায়, তবে সরাসরি ডকুমেন্টের আইডি বা অন্য ফিল্ড চেক করা যেতে পারে
-      if (resolvedUID.isEmpty) {
-        resolvedUID = userQuery.docs.isNotEmpty
-            ? userQuery.docs.first.id
-            : currentAuthUid;
-      }
+dynamic _sanitizeForJson(dynamic value) {
+  if (value == null || value is num || value is bool || value is String) {
+    return value;
+  }
+  if (value is Timestamp) {
+    return value.millisecondsSinceEpoch;
+  }
+  if (value is DateTime) {
+    return value.toIso8601String();
+  }
+  if (value is Map) {
+    return value.map(
+      (k, v) => MapEntry(k.toString(), _sanitizeForJson(v)),
+    );
+  }
+  if (value is Iterable) {
+    return value.map((item) => _sanitizeForJson(item)).toList();
+  }
+  return value.toString();
+}
 
-      debugPrint("🔍 [DutyTimer] Resolved uID for saving time: $resolvedUID");
+void _fetchRoomData() {
+  _roomDataSnapshotSub?.cancel();
+  _roomDataSnapshotSub = FirebaseFirestore.instance
+      .collection('rooms')
+      .doc(widget.roomId)
+      .snapshots()
+      .listen((doc) {
+    if (!doc.exists || !mounted) return;
 
-      Duration spentDuration = DateTime.now().difference(_roomEntryTime!);
-      int spentSeconds = spentDuration.inSeconds;
+    final rData = doc.data() as Map<String, dynamic>;
 
-      debugPrint(
-          "⏱️ [DutyTimer] Total time spent in room: $spentSeconds seconds");
+    List newAdminList = (rData['admins'] as List?) ?? [];
 
-      _isTrackingTime = false;
-      _roomEntryTime = null;
+    String newRoomName = rData['roomName'] ?? 'Love Line';
+    String newRoomImage = rData['roomImage'] ?? '';
+    int newFollowerCount = rData['followerCount'] ?? 0;
+    String newOwnerId =
+        rData['ownerId']?.toString() ?? rData['uID']?.toString() ?? "";
+    String newOwnerName = rData['ownerName'] ?? 'Hridoy';
+    String newOwnerPic = rData['ownerPic'] ?? "";
+    String newOwnerAuthId = rData['ownerAuthId'] ?? "";
 
-      // টেস্ট করার জন্য ৫ সেকেন্ড থাকলেই সেভ হবে (পরে এটি বাড়িয়ে ১ মিনিট বা .inMinutes করে দেবেন)
-      if (spentSeconds < 5) {
-        debugPrint("⚠️ [DutyTimer] Stayed less than 5 seconds. Skipping save.");
-        return;
-      }
+    bool newIsOwner =
+        (newOwnerAuthId == FirebaseAuth.instance.currentUser?.uid);
+    String myCurrentID = myuID.toString().trim();
+    bool newIsAdmin = myCurrentID.isNotEmpty
+        ? newAdminList.any((admin) => admin.toString().trim() == myCurrentID)
+        : false;
 
-      int minutesToAdd = (spentSeconds / 60).clamp(1, 99999).toInt();
+    // 🔴 [মার্ক করা অংশ]: অপ্রয়োজনীয় ডাবল-এনকোডিং ছাড়া নিরাপদ ফিল্ড ও কন্টেন্ট তুলনা
+    bool isDataChanged = (roomName != newRoomName) ||
+        (roomProfileImage != newRoomImage) ||
+        (followerCount != newFollowerCount) ||
+        (ownerId != newOwnerId) ||
+        (ownerName != newOwnerName) ||
+        (ownerPic != newOwnerPic) ||
+        (ownerAuthId != newOwnerAuthId) ||
+        (isOwner != newIsOwner) ||
+        (isAdmin != newIsAdmin) ||
+        (adminList.length != newAdminList.length) ||
+        (jsonEncode(_sanitizeForJson(roomData)) !=
+            jsonEncode(_sanitizeForJson(rData)));
 
-      debugPrint(
-          "🔥 [DutyTimer] Attempting to save $minutesToAdd minutes to Firestore for uID: $resolvedUID");
-
-      // সরাসরি সংগৃহীত resolvedUID দিয়ে ফায়ারস্টোরে আপডেট করা
-      DocumentReference userDocRef = FirebaseFirestore.instance
-          .collection('users')
-          .doc(resolvedUID.toString());
-
-      DocumentSnapshot snapshot = await userDocRef.get();
-      int existingMinutes = 0;
-
-      if (snapshot.exists && snapshot.data() != null) {
-        var data = snapshot.data() as Map<String, dynamic>;
-        existingMinutes = data['totalRoomMinutes'] ?? 0;
-      }
-
-      int totalMinutes = existingMinutes + minutesToAdd;
-      double totalHours = totalMinutes / 60.0;
-
-      await userDocRef.set({
-        'totalRoomMinutes': totalMinutes,
-        'totalRoomHours': double.parse(totalHours.toStringAsFixed(2)),
-        'lastActiveRoom': widget.roomId,
-        'lastActiveTime': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      debugPrint(
-          "✅ [DutyTimer] SUCCESS! Saved total $totalMinutes minutes for uID: $resolvedUID");
-    } catch (e) {
-      debugPrint("❌ [DutyTimer] Error saving time to Firestore: $e");
+    if (isDataChanged) {
+      setState(() {
+        roomData = rData;
+        adminList = List.from(newAdminList);
+        roomName = newRoomName;
+        roomProfileImage = newRoomImage;
+        ownerId = newOwnerId;
+        ownerName = newOwnerName;
+        ownerPic = newOwnerPic;
+        ownerAuthId = newOwnerAuthId;
+        followerCount = newFollowerCount;
+        isOwner = newIsOwner;
+        isAdmin = newIsAdmin;
+      });
     }
-  }
+  });
+}
 
-  void _fetchRoomData() {
-    _roomDataSnapshotSub?.cancel(); // আগেরটা থাকলে ক্যানসেল করে নেওয়া হলো
-    _roomDataSnapshotSub = FirebaseFirestore.instance
-        .collection('rooms')
-        .doc(widget.roomId)
-        .snapshots()
-        .listen((doc) {
-      if (!doc.exists || !mounted) return;
+Future<void> _fetchMyuID() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user != null) {
+    var userDoc = await FirebaseFirestore.instance
+        .collection('users')
+        .where('authUID', isEqualTo: user.uid)
+        .limit(1)
+        .get();
+    if (userDoc.docs.isNotEmpty && mounted) {
+      setState(() {
+        myuID = userDoc.docs.first.data()['uID']?.toString() ?? "";
+      });
+      await _ensureRoomIsActive();
 
-      final rData = doc.data() as Map<String, dynamic>;
-
-      // ১. ডাটাবেস থেকে নতুন এডমিন লিস্ট আনা
-      List newAdminList = (rData['admins'] as List?) ?? [];
-
-      String newRoomName = rData['roomName'] ?? 'Love Line';
-      String newRoomImage = rData['roomImage'] ?? '';
-      int newFollowerCount = rData['followerCount'] ?? 0;
-      String newOwnerId =
-          rData['ownerId']?.toString() ?? rData['uID']?.toString() ?? "";
-      String newOwnerName = rData['ownerName'] ?? 'Hridoy';
-      String newOwnerPic = rData['ownerPic'] ?? "";
-      String newOwnerAuthId = rData['ownerAuthId'] ?? "";
-
-      // ২. ওনার ও অ্যাডমিন চেক
-      bool newIsOwner =
-          (newOwnerAuthId == FirebaseAuth.instance.currentUser?.uid);
-      String myCurrentID = myuID.toString().trim();
-      bool newIsAdmin = myCurrentID.isNotEmpty
-          ? newAdminList.any((admin) => admin.toString().trim() == myCurrentID)
-          : false;
-
-      // ৩. 🔥 নিরাপত্তা চেক: ক্র্যাশ এড়াতে Timestamp ফিল্ড বাদ দিয়ে শুধু প্লেইন ডেটা তুলনা করা
-      // rData থেকে টাইমস্ট্যাম্প বা নন-এনকোডেবল অবজেক্ট বাদ দিয়ে একটি সেফ কপি তৈরি
-      Map<String, dynamic> safeOldMap = Map.from(roomData);
-      safeOldMap
-          .removeWhere((key, value) => value is Timestamp || value is DateTime);
-
-      Map<String, dynamic> safeNewMap = Map.from(rData);
-      safeNewMap
-          .removeWhere((key, value) => value is Timestamp || value is DateTime);
-
-      bool isDataChanged = (roomName != newRoomName) ||
-          (roomProfileImage != newRoomImage) ||
-          (followerCount != newFollowerCount) ||
-          (ownerId != newOwnerId) ||
-          (ownerName != newOwnerName) ||
-          (ownerAuthId != newOwnerAuthId) ||
-          (isOwner != newIsOwner) ||
-          (isAdmin != newIsAdmin) ||
-          (adminList.length != newAdminList.length) ||
-          (jsonEncode(safeOldMap) !=
-              jsonEncode(safeNewMap)); // ক্র্যাশ-মুক্ত এনকোডিং তুলনা
-
-      if (isDataChanged) {
-        setState(() {
-          roomData = rData;
-          adminList = List.from(newAdminList);
-          roomName = newRoomName;
-          roomProfileImage = newRoomImage;
-          ownerId = newOwnerId;
-          ownerName = newOwnerName;
-          ownerPic = newOwnerPic;
-          ownerAuthId = newOwnerAuthId;
-          followerCount = newFollowerCount;
-          isOwner = newIsOwner;
-          isAdmin = newIsAdmin;
-        });
-      }
-    });
-  }
-
-  Future<void> _fetchMyuID() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      var userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .where('authUID', isEqualTo: user.uid)
-          .limit(1)
-          .get();
-      if (userDoc.docs.isNotEmpty) {
-        setState(() {
-          myuID = userDoc.docs.first.data()['uID']?.toString() ?? "";
-        });
-        await _ensureRoomIsActive();
-
-        // আইডি পাওয়ার পর লিসেনার চালু করুন
+      if (mounted) {
         _listenForKickSignal();
       }
     }
   }
-
+}
   Future<void> _ensureRoomIsActive() async {
     final roomRef =
         FirebaseFirestore.instance.collection('rooms').doc(widget.roomId);
@@ -867,67 +875,61 @@ class _VoiceRoomState extends State<VoiceRoom>
   }
 
   void _setupAgoraAndRipple() {
-    // ১. এগোরা ইনি এবং জয়েন (রুমে ঢোকার সময় শুধু লিসেনার বা অডিও শোনার জন্য)
-    Future.microtask(() async {
-      try {
-        // 🔥 এখানে মিনিমাইজ চেকটি বাদ দেওয়া হলো, কারণ রুম আইডি ভিন্ন হলে নতুন রুমে এগোরা ফ্রেশভাবে ইনিট হতেই হবে
-        await _agoraManager.initAgora();
-
-        // নতুন তৈরি হওয়া এগোরা ইঞ্জিনটি রুম ম্যানেজারে রেজিস্টার করে দেওয়া হলো
-        RoomManager().engine = _agoraManager.engine;
-
-        final String authUID = FirebaseAuth.instance.currentUser?.uid ?? "";
-
-        // রুমে ঢোকার সময় ইউজার শুধু শুনবে, মাইক বন্ধ থাকবে (লিসেনার মোড)
-        await _agoraManager.joinAsListener(widget.roomId, authUID);
-
-        // নিশ্চিত করার জন্য লোকাল অডিও ডিজেবল করে দেওয়া হলো যাতে রুমে ঢুকেই কলিং শুরু না হয়
-        await _agoraManager.engine.enableLocalAudio(false);
-        await _agoraManager.engine
-            .setClientRole(role: ClientRoleType.clientRoleAudience);
-
-        _initAgoraAudioMixingListener();
-
-        if (mounted) {
-          _addUserToViewers();
-        }
-      } catch (e) {
-        debugPrint("❌ Error in _setupAgoraAndRipple: $e");
-      }
-    });
-
-    // ২. ম্যানেজারের স্ট্রিম থেকে সরাসরি স্পিকার ডেটা শোনা (রিপেল অ্যানিমেশনের জন্য)
-    _volumeSubscription = _agoraManager.volumeStream.listen((speakers) {
+  // ১. এগোরা ইনি ও জয়েন — ট্রানজিশন ও প্রথম ফ্রেম শেষ হওয়ার পর চালানো হচ্ছে
+  Future.delayed(const Duration(milliseconds: 250), () async {
+    if (!mounted) return;
+    try {
+      await _agoraManager.initAgora();
       if (!mounted) return;
 
-      bool isMeTalking = false;
-      final int myRealAgoraId = _agoraManager.localuID ?? -999;
+      RoomManager().engine = _agoraManager.engine;
 
-      for (var speaker in speakers) {
-        if ((speaker.uid == 0 || speaker.uid == myRealAgoraId) &&
-            myRealAgoraId != -999 &&
-            (speaker.volume ?? 0) > 15) {
-          isMeTalking = true;
-          break;
-        }
+      final String authUID = FirebaseAuth.instance.currentUser?.uid ?? "";
+
+      await _agoraManager.joinAsListener(widget.roomId, authUID);
+      if (!mounted) return;
+
+      await _agoraManager.engine.enableLocalAudio(false);
+      await _agoraManager.engine
+          .setClientRole(role: ClientRoleType.clientRoleAudience);
+
+      _initAgoraAudioMixingListener();
+
+      if (mounted) {
+        _addUserToViewers();
       }
+    } catch (_) {}
+  });
 
-      // 🔥 সমাধান: যদি মিউজিক চলতে থাকে এবং ইউজার নিজের সিটে থাকে (currentSeatIndex != -1),
-      // তবে মিউট থাকা সত্ত্বেও রিপেল অ্যানিমেশন চালু রাখবে।
-      if (isRoomMusicPlaying && currentSeatIndex != -1) {
+  // ২. স্পিকার/রিপেল স্ট্রিম (আগের সব লজিক অপরিবর্তিত)
+  _volumeSubscription?.cancel();
+  _volumeSubscription = _agoraManager.volumeStream.listen((speakers) {
+    if (!mounted) return;
+
+    bool isMeTalking = false;
+    final int myRealAgoraId = _agoraManager.localuID ?? -999;
+
+    for (var speaker in speakers) {
+      if ((speaker.uid == 0 || speaker.uid == myRealAgoraId) &&
+          myRealAgoraId != -999 &&
+          (speaker.volume ?? 0) > 15) {
         isMeTalking = true;
+        break;
       }
+    }
 
-      // শুধুমাত্র তখনই setState কল হবে যখন নিজের টকিং স্ট্যাটাস পরিবর্তিত হবে
-      if (_isMeTalkingNow != isMeTalking) {
-        setState(() {
-          _isMeTalkingNow = isMeTalking;
-        });
-        _updateTalkingStatus(isMeTalking);
-      }
-    });
-  }
+    if (isRoomMusicPlaying && currentSeatIndex != -1) {
+      isMeTalking = true;
+    }
 
+    if (_isMeTalkingNow != isMeTalking) {
+      setState(() {
+        _isMeTalkingNow = isMeTalking;
+      });
+      _updateTalkingStatus(isMeTalking);
+    }
+  });
+}
   DatabaseReference get _videoGiftRef =>
       FirebaseDatabase.instance.ref('${widget.roomId}/latestVideoGift');
   void _initGlobalVideoGiftListener() {
@@ -1462,82 +1464,81 @@ class _VoiceRoomState extends State<VoiceRoom>
         .update({'isMicOn': false, 'isMutedByAdmin': true});
   }
 
-  // 🇧🇩 [ফোর্সড বর্তমান ডকুমেন্ট ফাইন্ড ও আপডেট মেথড - কোনো নতুন ডকুমেন্ট বানাবে না]
-  void _updateUserLiveStatus(String roomId) async {
-    String authUID = FirebaseAuth.instance.currentUser?.uid ?? "";
+ void _updateUserLiveStatus(String roomId) async {
+  final String authUID = FirebaseAuth.instance.currentUser?.uid ?? "";
 
-    try {
-      FirebaseFirestore firestore = FirebaseFirestore.instance;
-      DocumentReference? targetDocRef;
+  try {
+    final FirebaseFirestore firestore = FirebaseFirestore.instance;
+    DocumentReference? targetDocRef;
 
-      // ১. প্রথমে authUID দিয়ে চেক করব যে এই ডকুমেন্টটি রিয়েলি ফায়ারস্টোরে এক্সিস্ট করে কি না
-      if (authUID.isNotEmpty) {
-        var authDocSnap =
-            await firestore.collection('users').doc(authUID).get();
-        if (authDocSnap.exists) {
-          targetDocRef = authDocSnap.reference;
-        }
+    // দ্রুত পাথ চেক: myuID থাকলে আগে তা দিয়ে আপডেট চেষ্টা (কোনো নতুন ডকুমেন্ট তৈরি হবে না)
+    if (myuID.isNotEmpty) {
+      final myIdDocSnap = await firestore.collection('users').doc(myuID).get();
+      if (myIdDocSnap.exists) {
+        targetDocRef = myIdDocSnap.reference;
       }
-
-      // ২. যদি authUID দিয়ে না পাওয়া যায়, তবে myuID (যেমন ৬-ডিজিটের uID বা ডকুমেন্ট আইডি) দিয়ে চেক করব
-      if (targetDocRef == null && myuID.isNotEmpty) {
-        var myIdDocSnap = await firestore.collection('users').doc(myuID).get();
-        if (myIdDocSnap.exists) {
-          targetDocRef = myIdDocSnap.reference;
-        } else {
-          // যদি সরাসরি ডেস্টিনেশন আইডি না পায়, তবে 'uid' বা 'uID' ফিল্ড দিয়ে কুয়েরি করে বর্তমান ডকুমেন্ট ফোর্সবর্জিতভাবে বের করব
-          var querySnapshot = await firestore
-              .collection('users')
-              .where('uid', isEqualTo: authUID)
-              .limit(1)
-              .get();
-
-          if (querySnapshot.docs.isEmpty && myuID.isNotEmpty) {
-            querySnapshot = await firestore
-                .collection('users')
-                .where('uID', isEqualTo: myuID)
-                .limit(1)
-                .get();
-          }
-
-          if (querySnapshot.docs.isNotEmpty) {
-            targetDocRef = querySnapshot.docs.first.reference;
-          }
-        }
-      }
-
-      // ৩. যদি সঠিক বর্তমান ডকুমেন্ট পাওয়া যায়, কেবল তবেই আপডেট হবে। কোনো নতুন ডকুমেন্ট ক্রিয়েট হবে না।
-      if (targetDocRef != null) {
-        await targetDocRef.update({
-          'currentRoomId': roomId,
-          'isOnline': true,
-        });
-        debugPrint(
-            "✅ Live status updated successfully for existing document: ${targetDocRef.id}");
-      } else {
-        debugPrint(
-            "❌ Error: No existing user document found in Firestore to update live status.");
-      }
-
-      // ৪. রিয়েলটাইম ডাটাবেজে উপস্থিতি ট্র্যাক করা
-      if (authUID.isNotEmpty && roomId.isNotEmpty) {
-        final userPresenceRef =
-            FirebaseDatabase.instance.ref('rooms/$roomId/presence/$authUID');
-
-        await userPresenceRef.set({
-          'online': true,
-          'uID': myuID.toString(),
-          'joinedAt': ServerValue.timestamp,
-        });
-
-        // ইউজার হঠাৎ অ্যাপ কেটে দিলে বা ইন্টারনেট চলে গেলে অটো ডিলিট হয়ে যাবে
-        userPresenceRef.onDisconnect().remove();
-      }
-    } catch (e) {
-      print("❌ Error updating live status: $e");
     }
-  }
 
+    if (targetDocRef == null && authUID.isNotEmpty) {
+      final authDocSnap =
+          await firestore.collection('users').doc(authUID).get();
+      if (authDocSnap.exists) {
+        targetDocRef = authDocSnap.reference;
+      }
+    }
+
+    if (targetDocRef == null && (authUID.isNotEmpty || myuID.isNotEmpty)) {
+      QuerySnapshot? querySnapshot;
+      if (authUID.isNotEmpty) {
+        querySnapshot = await firestore
+            .collection('users')
+            .where('uid', isEqualTo: authUID)
+            .limit(1)
+            .get();
+      }
+
+      if ((querySnapshot == null || querySnapshot.docs.isEmpty) &&
+          myuID.isNotEmpty) {
+        querySnapshot = await firestore
+            .collection('users')
+            .where('uID', isEqualTo: myuID)
+            .limit(1)
+            .get();
+      }
+
+      if (querySnapshot != null && querySnapshot.docs.isNotEmpty) {
+        targetDocRef = querySnapshot.docs.first.reference;
+      }
+    }
+
+    if (targetDocRef != null) {
+      await targetDocRef.update({
+        'currentRoomId': roomId,
+        'isOnline': true,
+      });
+      debugPrint(
+          "✅ Live status updated successfully for existing document: ${targetDocRef.id}");
+    } else {
+      debugPrint(
+          "❌ Error: No existing user document found in Firestore to update live status.");
+    }
+
+    if (authUID.isNotEmpty && roomId.isNotEmpty) {
+      final userPresenceRef =
+          FirebaseDatabase.instance.ref('rooms/$roomId/presence/$authUID');
+
+      await userPresenceRef.set({
+        'online': true,
+        'uID': myuID.toString(),
+        'joinedAt': ServerValue.timestamp,
+      });
+
+      userPresenceRef.onDisconnect().remove();
+    }
+  } catch (e) {
+    print("❌ Error updating live status: $e");
+  }
+}
 // 🇧🇩 [১০০% ফিক্সড ও ফুলপ্রুফ স্ট্যাটাস ক্লিন মেথড - নট ফাউন্ড এরর মুক্ত]
   void _clearUserLiveStatus() async {
     String authUID = FirebaseAuth.instance.currentUser?.uid ?? "";
@@ -1629,7 +1630,7 @@ class _VoiceRoomState extends State<VoiceRoom>
       ),
     );
   }
-
+//এইটুকু দিয়েছিলাম 
 // ✅ ফ্ল্যাগ ডিক্লেয়ার করুন (শুধু প্লেয়ার ক্রস/ক্লোজ করলে এটি true হবে)
   bool isUserExplicitlyStopped = false;
 // 🔴 [মার্ক করা অংশ]: গান বদলানোর সময় stopAudioMixing থেকে ভুল করে playNextMusic চলা ঠেকানোর ফ্ল্যাগ
@@ -1922,6 +1923,7 @@ class _VoiceRoomState extends State<VoiceRoom>
   }
 
   void sitOnSeat(int index) async {
+    
     if (currentSeatIndex == index) {
       _showLeaveConfirmation(index);
       return;
@@ -1991,10 +1993,8 @@ class _VoiceRoomState extends State<VoiceRoom>
 
       // ৪. ডিসকানেক্ট হ্যান্ডলার সেট করা
       await newSeatRef.onDisconnect().remove();
-
       // ৫. 🔥 পারফেক্ট ব্রডকাস্টার ও মিডিয়া সিঙ্ক লজিক:
       await _agoraManager.becomeBroadcaster();
-
       // মিডিয়া অপশনে মাইক এবং যদি মিউজিক চলে তবে তা পাবলিশ অন রাখা
       await _agoraManager.engine.updateChannelMediaOptions(
         ChannelMediaOptions(
@@ -2007,7 +2007,6 @@ class _VoiceRoomState extends State<VoiceRoom>
 
       await _agoraManager.toggleMic(false); // মাইক সবসময় অন রাখা
       await _agoraManager.engine.adjustRecordingSignalVolume(100);
-
       if (mounted) {
         setState(() {
           currentSeatIndex = index;
@@ -2850,8 +2849,8 @@ class _VoiceRoomState extends State<VoiceRoom>
                     ),
                   ),
                 ),
-// 🔴 [মার্ক করা অংশ শেষ]
-// 🔥 মুভেবল ব্যানারের উপরে বা লবি মেনুর ভেতরে মিউজিক ট্যাপ করার সঠিক কোড:
+               // 🔴 [মার্ক করা অংশ শেষ]
+              // 🔥 মুভেবল ব্যানারের উপরে বা লবি মেনুর ভেতরে মিউজিক ট্যাপ করার সঠিক কোড:
                 Positioned(
                   bottom: 45,
                   right: 15,

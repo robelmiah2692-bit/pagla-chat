@@ -13,7 +13,8 @@ class DeviceService {
       if (Platform.isAndroid) {
         AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
         // বোর্ডের নাম, হার্ডওয়্যার, ডিভাইস এবং মডেল মিলিয়ে ১০০% ইউনিক আইডি তৈরি করা হলো
-        deviceId = "${androidInfo.brand}_${androidInfo.device}_${androidInfo.hardware}_${androidInfo.model}_${androidInfo.id}";
+        deviceId =
+            "${androidInfo.brand}_${androidInfo.device}_${androidInfo.hardware}_${androidInfo.model}_${androidInfo.id}";
       } else if (Platform.isIOS) {
         IosDeviceInfo iosInfo = await deviceInfo.iosInfo;
         deviceId = iosInfo.identifierForVendor ?? "ios_unknown";
@@ -29,11 +30,16 @@ class DeviceService {
     String deviceId = await getDeviceId();
     if (deviceId.isEmpty || deviceId == 'unknown_device') return false;
 
-    var doc = await FirebaseFirestore.instance
-        .collection('blocked_devices')
-        .doc(deviceId)
-        .get();
-    
-    return doc.exists; 
+    // 🔴 [মার্ক করা অংশ]: সম্ভাব্য নেট/ডাটাবেস এক্সেপশন নিরাপদে হ্যান্ডেল করা
+    try {
+      var doc = await FirebaseFirestore.instance
+          .collection('blocked_devices')
+          .doc(deviceId)
+          .get();
+
+      return doc.exists;
+    } catch (_) {
+      return false;
+    }
   }
 }

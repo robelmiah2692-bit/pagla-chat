@@ -11,6 +11,12 @@ class VIPBenefitsScreen extends StatefulWidget {
 }
 
 class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
+  // অরজিনাল VIP Frame ও Exclusive Gifts লিংক (এখানে আপনার অরজিনাল লিংক বসিয়ে দিন)
+  static const String _vipFrameImageUrl =
+      "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP8.gif";
+  static const String _exclusiveGiftImageUrl =
+      "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/gift_box.gif";
+
   // Correct VIP Level and Target XP Calculation matching your project logic
   int getVipLevel(int xp) {
     if (xp >= 65000) return 8;
@@ -36,10 +42,10 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
     return 65000; // Max level target
   }
 
-// ভিআইপি ব্যাজ পাথ পাওয়ার ফাংশন (লোকাল webp অ্যাসেট)
+  // ভিআইপি ব্যাজ পাথ পাওয়ার ফাংশন (লোকাল webp অ্যাসেট)
   String getVipBadgePath(int level) {
     if (level <= 0) return "";
-    return "assets/images/vip/vip$level.webp"; // আপনার ফোল্ডার স্ট্রাকচার অনুযায়ী পাথ
+    return "assets/images/vip/vip$level.webp"; // আপনার ফোল্ডার স্ট্রাকচার অনুযায়ী পাথ
   }
 
   @override
@@ -48,8 +54,9 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
     int currentLevel = getVipLevel(currentXP);
     int targetXP = getNextLevelTarget(currentXP);
     double progress = (currentXP / targetXP).clamp(0.0, 1.0);
-// বর্তমান ভিআইপি লেভেলের ব্যাজ পাথ
+    // বর্তমান ভিআইপি লেভেলের ব্যাজ পাথ
     String vipBadgePath = getVipBadgePath(currentLevel);
+
     return Scaffold(
       // Background matched with your provided design image (Blue and Purple gradient, no solid black)
       body: Container(
@@ -108,7 +115,7 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                // যদি লেভেল ০ এর বেশি হয় তবে লোকাল ব্যাজ শো করবে
+                                // যদি লেভেল ০ এর বেশি হয় তবে লোকাল ব্যাজ শো করবে
                                 if (currentLevel > 0 && vipBadgePath.isNotEmpty)
                                   Image.asset(
                                     vipBadgePath,
@@ -116,7 +123,9 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
                                     height: 32,
                                     fit: BoxFit.contain,
                                     errorBuilder: (context, error, stackTrace) =>
-                                        const Icon(Icons.stars, color: Colors.amberAccent, size: 24),
+                                        const Icon(Icons.stars,
+                                            color: Colors.amberAccent,
+                                            size: 24),
                                   ),
                               ],
                             ),
@@ -157,8 +166,16 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
                     mainAxisSpacing: 10,
                     children: [
                       _buildVipBadgeGridCard(context),
-                      _buildFeatureIcon(Icons.crop_original, "VIP Frame"),
-                      _buildFeatureIcon(Icons.card_giftcard, "Exclusive Gifts"),
+                      _buildFeatureNetworkImageCard(
+                        imageUrl: _vipFrameImageUrl,
+                        label: "VIP Frame",
+                        fallbackIcon: Icons.crop_original,
+                      ),
+                      _buildFeatureNetworkImageCard(
+                        imageUrl: _exclusiveGiftImageUrl,
+                        label: "Exclusive Gifts",
+                        fallbackIcon: Icons.card_giftcard,
+                      ),
                       _buildFeatureIcon(Icons.chat_bubble, "Chat Privileges"),
                       _buildFeatureIcon(Icons.person, "Profile Show"),
                       _buildFeatureIcon(Icons.mic, "Mic Protection"),
@@ -215,6 +232,61 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
     );
   }
 
+ Widget _buildFeatureNetworkImageCard({
+    required String imageUrl,
+    required String label,
+    required IconData fallbackIcon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Expanded(
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: imageUrl.trim().isNotEmpty
+                  ? CachedNetworkImage(
+                      imageUrl: imageUrl.trim(),
+                      fit: BoxFit.contain,
+                      placeholder: (context, url) => const Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.cyanAccent,
+                          ),
+                        ),
+                      ),
+                      errorWidget: (context, url, error) => Icon(
+                        fallbackIcon,
+                        color: Colors.cyanAccent,
+                        size: 36,
+                      ),
+                    )
+                  : Icon(fallbackIcon, color: Colors.cyanAccent, size: 36),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
   Widget _buildFeatureIcon(IconData icon, String label) {
     return Container(
       decoration: BoxDecoration(
@@ -238,7 +310,7 @@ class _VIPBenefitsScreenState extends State<VIPBenefitsScreen> {
     );
   }
 
-// --- ভিআইপি ব্যাজ প্রিভিউ কার্ড (সচ্ছ গ্লাস ইফেক্ট এবং ৩ লাইনে নির্দিষ্ট সংখ্যক ব্যাজ সাজানো) ---
+  // --- ভিআইপি ব্যাজ প্রিভিউ কার্ড (সচ্ছ গ্লাস ইফেক্ট এবং ৩ লাইনে নির্দিষ্ট সংখ্যক ব্যাজ সাজানো) ---
   Widget _buildVipBadgeGridCard(BuildContext context) {
     final String assetBasePath = "assets/images/vip";
 

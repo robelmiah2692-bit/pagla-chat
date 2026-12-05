@@ -754,14 +754,14 @@ class _ProfilePageState extends State<ProfilePage> {
   ];
 
   final List<String> vipFrames = [
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newanimeframe/VIP1_royal.webp",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/newanimeframe/VIP2_bright.webp",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(3).png",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(4).png",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(5).png",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(6).png",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(7).png",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20(8).png",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP1.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP2.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP3.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP4.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP5.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP6.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP7.gif",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP8.gif",
   ];
   // ১. লোকাল অ্যাসেটের বেস পাথ (সব ছবির জন্য কমন)
   final String assetBasePath = "assets/images/vip";
@@ -3865,7 +3865,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
         if (currentLevel >= 1 && currentLevel <= 8) {
           String vipFrameUrl =
-              "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/vipframe/framevip%20($currentLevel).png";
+              "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/FVIP/FVIP$currentLevel.gif";
           String vipExpiry = premiumUntilDate != null
               ? "${premiumUntilDate!.day}/${premiumUntilDate!.month}/${premiumUntilDate!.year}"
               : "Permanent";

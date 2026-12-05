@@ -6,6 +6,40 @@ class DutyTimingScreen extends StatelessWidget {
 
   const DutyTimingScreen({Key? key, required this.userDocId}) : super(key: key);
 
+  String _getCurrentMonthName() {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final now = DateTime.now();
+    return months[(now.month - 1).clamp(0, 11)];
+  }
+
+  void _showCardSnackBar(BuildContext context, String message, Color bgColor) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: bgColor,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -44,50 +78,22 @@ class DutyTimingScreen extends StatelessWidget {
           double totalHours = (userData['totalRoomHours'] ?? 0.0).toDouble();
           String lastRoom = userData['lastActiveRoom'] ?? 'N/A';
 
+          var diamondData = userData['diamonds'];
+          int userDiamonds = (diamondData is String)
+              ? (int.tryParse(diamondData) ?? 0)
+              : (diamondData ?? 0).toInt();
+
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ১. টপ ব্যানার
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.blue.withOpacity(0.3),
-                        blurRadius: 10,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: const [
-                      Icon(Icons.trending_up, color: Colors.white, size: 40),
-                      SizedBox(height: 10),
-                      Text(
-                        "Staff Duty Performance",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 5),
-                      Text(
-                        "Keep active in rooms to boost your live rank & timing!",
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
+                // ১. হোস্টার র‍্যাঙ্কিং + কারেন্ট মান্থ স্যালারি কার্ড
+                _buildHostSalaryCard(context),
+                const SizedBox(height: 16),
+
+                // ১.৫ Wallet কার্ড
+                _buildHostWalletCard(context, userDiamonds),
                 const SizedBox(height: 20),
 
                 // ২. ঘণ্টা এবং মিনিটের কার্ড
@@ -171,7 +177,7 @@ class DutyTimingScreen extends StatelessWidget {
                         style: const TextStyle(color: Colors.white54, fontSize: 11),
                       ),
                       const SizedBox(height: 20),
-                      
+
                       // ডাইনামিক গ্রাফ উইজেট
                       SizedBox(
                         height: 140,
@@ -237,6 +243,277 @@ class DutyTimingScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildHostSalaryCard(BuildContext context) {
+    final String currentMonth = _getCurrentMonthName();
+    const int earnedStars = 1;
+    const int totalStars = 5;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.blue.withOpacity(0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(totalStars, (index) {
+              final bool isEarned = index < earnedStars;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: isEarned
+                    ? Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFFF176), Color(0xFFFFB300), Color(0xFFE65100)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFFD54F).withOpacity(0.75),
+                              blurRadius: 10,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.star_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      )
+                    : Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.35),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.star_border_rounded,
+                          color: Colors.white.withOpacity(0.55),
+                          size: 18,
+                        ),
+                      ),
+              );
+            }),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "$currentMonth Salary",
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFD54F).withOpacity(0.22),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.attach_money,
+                          color: Color(0xFFFFE082),
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        "0 USD",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () {
+                  _showCardSnackBar(
+                    context,
+                    "No enough balance",
+                    const Color(0xFF1E3A8A),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFFD54F), Color(0xFFFFA000)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.amber.withOpacity(0.35),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    "Withdraw",
+                    style: TextStyle(
+                      color: Color(0xFF1A1A2E),
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHostWalletCard(BuildContext context, int userDiamonds) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.blue.withOpacity(0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.account_balance_wallet_rounded,
+                color: Color(0xFFFFE082),
+                size: 24,
+              ),
+              SizedBox(width: 8),
+              Text(
+                "Wallet",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    "💎",
+                    style: TextStyle(fontSize: 22),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    "$userDiamonds",
+                    style: const TextStyle(
+                      color: Color(0xFFFFE082),
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () {
+                  _showCardSnackBar(
+                    context,
+                    "Your sending agency is not verified",
+                    const Color(0xFF4A148C),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFFD54F), Color(0xFFFFA000)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.amber.withOpacity(0.35),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    "Withdraw",
+                    style: TextStyle(
+                      color: Color(0xFF1A1A2E),
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -324,7 +601,7 @@ class LiveRankChartPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // ডাইনামিক গ্রাফ পয়েন্ট তৈরি (মিনিট বাড়লে গ্রাফের হাইট ও কার্ভ ওপরের দিকে উঠবে)
+    // ডাইনামিক গ্রাফ পয়েন্ট তৈরি (মিনিট বাড়লে গ্রাফের হাইট ও কার্ভ ওপরের দিকে উঠবে)
     Path path = Path();
     Path fillPath = Path();
 
@@ -346,7 +623,7 @@ class LiveRankChartPainter extends CustomPainter {
     canvas.drawPath(fillPath, fillPaint);
     canvas.drawPath(path, linePaint);
 
-    // কার্ভের শেষ প্রান্তে একটি উজ্জ্বল লাইভ পয়েন্ট বা ডট আঁকা
+    // কার্ভের শেষ প্রান্তে একটি উজ্জ্বল লাইভ পয়েন্ট বা ডট আঁকা
     Paint dotPaint = Paint()
       ..color = Colors.amberAccent
       ..style = PaintingStyle.fill;

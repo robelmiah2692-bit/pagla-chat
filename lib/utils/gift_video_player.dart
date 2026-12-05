@@ -6,22 +6,17 @@ class GiftVideoPlayer {
   static void show(BuildContext context, String videoUrl) {
     if (videoUrl.isEmpty) return;
 
-    // ১. ভিডিও শুরু হওয়ার আগেই ওয়াকলক এনাবল করা হলো
     WakelockPlus.enable();
 
     showGeneralDialog(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.transparent,
-      pageBuilder: (context, anim1, anim2) {
+      pageBuilder: (dialogContext, anim1, anim2) {
         return _VideoPlayerContent(url: videoUrl);
       },
     ).then((_) {
-      // 🔑 অত্যন্ত গুরুত্বপূর্ণ ফিক্স: 
-      // ডায়ালগটি যখনই পুরোপুরি বন্ধ (pop) হয়ে যাবে, ঠিক সাথে সাথেই মূল স্ক্রিনের ওয়াকলক আবার এনাবল করে দেওয়া হবে!
       WakelockPlus.enable();
-      
-      // অ্যান্ড্রয়েডের নেটিভ উইন্ডো ফোকাস পুরোপুরি রিকভার করার জন্য মাইক্রোসেকেন্ড ডিলে দিয়ে আরেকবার ফিক্সড করে দেওয়া হলো
       Future.delayed(const Duration(milliseconds: 300), () {
         WakelockPlus.enable();
       });
@@ -40,46 +35,74 @@ class _VideoPlayerContent extends StatefulWidget {
 class _VideoPlayerContentState extends State<_VideoPlayerContent> {
   late VideoPlayerController _controller;
   bool _isReady = false;
+  bool _isClosing = false;
 
   @override
   void initState() {
     super.initState();
     WakelockPlus.enable();
 
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..initialize().then((_) {
-        if (mounted) {
-          setState(() {
-            _isReady = true;
-          });
-          _controller.play();
-          _controller.setVolume(0.2);
-          WakelockPlus.enable(); // প্লে হওয়ার সময়ও এনাবল রাখা হলো
-        }
-      });
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _controller.addListener(_onControllerUpdate);
 
-    // ভিডিও শেষ হলে ডায়ালগ বন্ধ হবে
-    _controller.addListener(() {
-      if (_controller.value.position >= _controller.value.duration) {
-        if (mounted) {
-          Navigator.pop(context);
-        }
+    _controller.initialize().then((_) {
+      if (!mounted || _isClosing) return;
+      setState(() {
+        _isReady = true;
+      });
+      _controller.setVolume(0.2);
+      _controller.play();
+      WakelockPlus.enable();
+    }).catchError((_) {
+      _closeDialogSafely();
+    });
+  }
+
+  void _onControllerUpdate() {
+    if (!mounted || _isClosing) return;
+    final value = _controller.value;
+    if (!value.isInitialized) return;
+
+    final duration = value.duration;
+    final position = value.position;
+    if (duration > Duration.zero && position >= duration) {
+      _closeDialogSafely();
+    }
+  }
+
+  void _closeDialogSafely() {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    try {
+      _controller.removeListener(_onControllerUpdate);
+      if (_controller.value.isPlaying) {
+        _controller.pause();
+      }
+    } catch (_) {}
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
       }
     });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    WakelockPlus.enable(); // ডিসপোজের সময়ও সিকিউর করা হলো
+    _isClosing = true;
+    try {
+      _controller.removeListener(_onControllerUpdate);
+      _controller.dispose();
+    } catch (_) {}
+    WakelockPlus.enable();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Center(
+    return Material(
+      type: MaterialType.transparency,
+      child: Center(
         child: _isReady
             ? AspectRatio(
                 aspectRatio: _controller.value.aspectRatio,

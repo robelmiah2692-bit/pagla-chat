@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lottie/lottie.dart';
 import 'package:pagla_chat/admin_panel_screen.dart';
-import 'package:pagla_chat/screens/duty_timing_screen.dart';
 import 'package:pagla_chat/services/call_handler.dart';
 import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:pagla_chat/widgets/room_settings_handler.dart';
@@ -188,7 +187,7 @@ class _InboxPageState extends State<InboxPage> {
                 bool hasAdminAccess = data['canAccessAdminPanel'] == true ||
                     data['isOwner'] == true;
 
-                // নতুন রিকোয়ারমেন্ট: ভলান্টিয়ার, অফিসিয়াল, সুপার হোস্ট বা সুপার এডমিন চেক
+                // রিকোয়ারমেন্ট চেক: ভলান্টিয়ার, অফিসিয়াল, সুপার হোস্ট বা সুপার এডমিন
                 bool isVolunteer = data['isVolunteer'] == true;
                 bool isOfficial = data['isOfficial'] == true;
                 bool isSuperHost = data['isSuperHost'] == true;
@@ -250,55 +249,6 @@ class _InboxPageState extends State<InboxPage> {
                                 ),
                               ),
                             ),
-
-                          // ২. ডিউটি টাইমিং দেখার বাটন (অ্যাডমিন প্যানেল বাটনের ঠিক নিচে)
-                          if (isVolunteer ||
-                              isOfficial ||
-                              isSuperHost ||
-                              isSuperAdmin ||
-                              hasAdminAccess) ...[
-                            if (hasAdminAccess)
-                              const SizedBox(
-                                  height:
-                                      6), // যদি ওপরের বাটন থাকে তবে একটু গ্যাপ
-                            InkWell(
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => DutyTimingScreen(
-                                        userDocId: customDocId),
-                                  ),
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withOpacity(0.6),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                      color: Colors.amberAccent, width: 1),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    Icon(Icons.timer_outlined,
-                                        color: Colors.amberAccent, size: 16),
-                                    SizedBox(width: 5),
-                                    Text(
-                                      "Duty Timing",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -344,7 +294,7 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Widget _buildUserList() {
-   if (currentSixDigitId.isEmpty) {
+    if (currentSixDigitId.isEmpty) {
       return const Center(
         child: GlowRingLoader(
           size: 82,
@@ -422,7 +372,7 @@ class _InboxPageState extends State<InboxPage> {
           .orderBy('lastMessageTimestamp', descending: true)
           .snapshots(),
       builder: (context, chatSnapshot) {
-       if (!chatSnapshot.hasData) {
+        if (!chatSnapshot.hasData) {
           return const Center(
             child: GlowRingLoader(
               size: 82,

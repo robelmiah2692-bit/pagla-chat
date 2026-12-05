@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:pagla_chat/screens/duty_timing_screen.dart';
 import 'package:pagla_chat/team_panel_chat_room.dart';
 
 class TeamPanelSectionWidget extends StatefulWidget {
@@ -621,7 +622,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
     }
   }
 
-  // 📂 কার্ডে ক্লিক করলে মডালে দুটি ট্যাব (যেখানে শুধু ওনার ও মেম্বাররা মেম্বার রুম দেখতে পাবে)
+ // 📂 কার্ডে ক্লিক করলে মডালে ট্যাব (যেখানে শুধু ওনার ও মেম্বাররা Member Room ও Earning Point দেখতে পাবে)
   void _openTeamPanelDetailsModal(
       BuildContext context,
       String ownerDocId,
@@ -670,6 +671,9 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
 
     if (!context.mounted) return;
 
+    final String myDutyDocId =
+        currentUserId.isNotEmpty ? currentUserId : currentAuthUid;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -683,7 +687,10 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
           builder: (context, panelSnapshot) {
             var panelData =
                 panelSnapshot.data?.data() as Map<String, dynamic>? ?? {};
-            int totalXp = panelData['teamXp'] ?? 0;
+            final rawTeamXp = panelData['teamXp'];
+            int totalXp = rawTeamXp is num
+                ? rawTeamXp.toInt()
+                : int.tryParse(rawTeamXp?.toString() ?? '0') ?? 0;
 
             int currentLevel = 0;
             int xpForNextLevel = 1000;
@@ -702,7 +709,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
             }
 
             return DefaultTabController(
-              length: isTeamMember ? 2 : 1,
+              length: isTeamMember ? 3 : 1,
               child: Container(
                 height: MediaQuery.of(context).size.height * 0.8,
                 decoration: const BoxDecoration(
@@ -813,9 +820,13 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                       tabs: [
                         const Tab(
                             icon: Icon(Icons.group), text: "All Panel Members"),
-                        if (isTeamMember)
+                        if (isTeamMember) ...[
                           const Tab(
                               icon: Icon(Icons.chat), text: "Member Room"),
+                          const Tab(
+                              icon: Icon(Icons.monetization_on),
+                              text: "Earning Point"),
+                        ],
                       ],
                     ),
                     const Divider(color: Colors.white24, height: 1),
@@ -838,7 +849,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                               }
                               var members = snapshot.data!.docs;
 
-                              List<Map<String, dynamic>> sortedMembers = [];
+                              List sortedMembers = [];
                               Map<String, dynamic>? ownerMemberData;
 
                               for (var doc in members) {
@@ -871,7 +882,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                                 itemBuilder: (context, index) {
                                   var mData = sortedMembers[index];
                                   String memberDocId =
-                                      mData['uID'] ?? ownerDocId;
+                                      (mData['uID'] ?? ownerDocId).toString();
                                   bool isThisOwner =
                                       index == 0 || memberDocId == ownerDocId;
 
@@ -882,14 +893,16 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                                         .doc(memberDocId)
                                         .snapshots(),
                                     builder: (context, userDocSnap) {
-                                      String liveName = mData['userName'] ??
-                                          mData['name'] ??
-                                          'Member';
-                                      String livePicUrl = mData['profilePic'] ??
-                                          mData['userImage'] ??
-                                          '';
+                                      String liveName = (mData['userName'] ??
+                                              mData['name'] ??
+                                              'Member')
+                                          .toString();
+                                      String livePicUrl = (mData['profilePic'] ??
+                                              mData['userImage'] ??
+                                              '')
+                                          .toString();
                                       String liveFrameUrl =
-                                          mData['frame'] ?? '';
+                                          (mData['frame'] ?? '').toString();
 
                                       if (userDocSnap.hasData &&
                                           userDocSnap.data != null &&
@@ -897,20 +910,29 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                                         var uMap = userDocSnap.data!.data()
                                             as Map<String, dynamic>?;
                                         if (uMap != null) {
-                                          liveName = uMap['userName'] ??
-                                              uMap['name'] ??
-                                              liveName;
-                                          livePicUrl = uMap['userImage'] ??
-                                              uMap['profilePic'] ??
-                                              livePicUrl;
+                                          liveName = (uMap['userName'] ??
+                                                  uMap['name'] ??
+                                                  liveName)
+                                              .toString();
+                                          livePicUrl = (uMap['userImage'] ??
+                                                  uMap['profilePic'] ??
+                                                  livePicUrl)
+                                              .toString();
                                           liveFrameUrl =
-                                              uMap['activeFrameUrl'] ??
-                                                  uMap['frame'] ??
-                                                  liveFrameUrl;
+                                              (uMap['activeFrameUrl'] ??
+                                                      uMap['frame'] ??
+                                                      liveFrameUrl)
+                                                  .toString();
                                         }
                                       }
 
-                                      int memberXp = mData['memberXp'] ?? 0;
+                                      final rawMemberXp = mData['memberXp'];
+                                      int memberXp = rawMemberXp is num
+                                          ? rawMemberXp.toInt()
+                                          : int.tryParse(
+                                                  rawMemberXp?.toString() ??
+                                                      '0') ??
+                                              0;
 
                                       return ListTile(
                                         leading: SizedBox(
@@ -1015,9 +1037,17 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                           ),
 
                           // ট্যাব ২: মেম্বার রুম (গ্রুপ চ্যাট)
-                          if (isTeamMember)
+                          if (isTeamMember) ...[
                             TeamPanelChatRoom(
                                 ownerDocId: ownerDocId, panelName: panelName),
+
+                            // ট্যাব ৩: Earning Point (শুধু ওনার ও মেম্বারদের জন্য নিজের ডিউটি টাইমিং)
+                            DutyTimingScreen(
+                              userDocId: myDutyDocId.isNotEmpty
+                                  ? myDutyDocId
+                                  : ownerDocId,
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1030,7 +1060,6 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
       },
     );
   }
-
   // 🖼️ প্যানেল ছবি পরিবর্তন করার ফাংশন
   Future<void> _changePanelPicture(
       String ownerDocId, Map<String, dynamic>? currentTeamPanelData) async {

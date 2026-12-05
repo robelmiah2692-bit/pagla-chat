@@ -181,14 +181,21 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   @override
-  void dispose() {
-    _blockedListSubscription?.cancel();
+void dispose() {
+  _blockedListSubscription?.cancel();
 
-    _messageController.dispose();
-    _audioRecorder.dispose();
-    _audioPlayer.dispose();
-    super.dispose();
-  }
+  // 🔴 [মার্ক করা অংশ]: অডিও স্ট্রিম সাবস্ক্রিপশন ক্যানসেল ও প্লেয়ার থামিয়ে ডিসপোজ করা
+  _positionSub?.cancel();
+  _durationSub?.cancel();
+  try {
+    _audioPlayer.stop();
+  } catch (_) {}
+
+  _messageController.dispose();
+  _audioRecorder.dispose();
+  _audioPlayer.dispose();
+  super.dispose();
+}
 
   String getChatRoomId() {
     // যদি রিসিভার অফিশিয়াল আইডি হয়, তবে ফিক্সড ফরম্যাট রিটার্ন করবে
@@ -1203,194 +1210,226 @@ void _sendDataMessage(
     );
   }
 
-  Widget _buildTypeContent(String type, String msg) {
-    if (type == 'image') {
-      return GestureDetector(
-        onTap: () {
-          // সিঙ্গেল ট্যাপে ফুলস্ক্রিন ইমেজ ভিউ ওপেন হবে
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => FullScreenImageViewer(imageUrl: msg),
-            ),
-          );
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: CachedNetworkImage(
-            imageUrl: msg,
-            width: 200,
-            fit: BoxFit.cover,
-            placeholder: (context, url) => const SizedBox(
-              width: 50,
-              height: 50,
-              child: Center(
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.5,
-                  color: Colors.white70,
-                ),
-              ),
-            ),
-            errorWidget: (context, error, stackTrace) => const Icon(
-              Icons.broken_image,
-              color: Colors.white24,
-              size: 40,
-            ),
+ Widget _buildTypeContent(String type, String msg) {
+  if (type == 'image') {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => FullScreenImageViewer(imageUrl: msg),
           ),
-        ),
-      );
-    } else if (type == 'video') {
-      return GestureDetector(
-        onTap: () {
-          // সিঙ্গেল ট্যাপে ভিডিও প্লেয়ার বা ফুলস্ক্রিন পেজে রিডাইরেক্ট হবে
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => VideoPlayerScreen(videoUrl: msg),
-            ),
-          );
-        },
-        child: Container(
+        );
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: CachedNetworkImage(
+          imageUrl: msg,
           width: 200,
-          height: 120,
-          decoration: BoxDecoration(
-            color: Colors.black45,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(Icons.play_circle_fill, color: Colors.cyanAccent, size: 50),
-              Positioned(
-                bottom: 8,
-                child: Text("Tap to Play Video",
-                    style: TextStyle(color: Colors.white70, fontSize: 11)),
+          fit: BoxFit.cover,
+          placeholder: (context, url) => const SizedBox(
+            width: 50,
+            height: 50,
+            child: Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: Colors.white70,
               ),
-            ],
+            ),
+          ),
+          errorWidget: (context, error, stackTrace) => const Icon(
+            Icons.broken_image,
+            color: Colors.white24,
+            size: 40,
           ),
         ),
-      );
-    } else if (type == 'audio') {
-      bool isPlayingThis = _isPlayingAudio && _playingAudioUrl == msg;
+      ),
+    );
+  } else if (type == 'video') {
+    return GestureDetector(
+      onTap: () async {
+        // 🔴 [মার্ক করা অংশ]: ভিডিও প্লেয়ারে যাওয়ার আগে চলমান চ্যাট অডিও বন্ধ করা
+        try {
+          await _audioPlayer.stop();
+        } catch (_) {}
+        _positionSub?.cancel();
+        _durationSub?.cancel();
+        if (mounted && _isPlayingAudio) {
+          setState(() {
+            _isPlayingAudio = false;
+            _playingAudioUrl = null;
+            _currentAudioPosition = 0;
+            _totalAudioDuration = 0;
+          });
+        }
 
-      return InkWell(
-        onTap: () async {
-          if (isPlayingThis) {
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => VideoPlayerScreen(videoUrl: msg),
+          ),
+        );
+      },
+      child: Container(
+        width: 200,
+        height: 120,
+        decoration: BoxDecoration(
+          color: Colors.black45,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(Icons.play_circle_fill, color: Colors.cyanAccent, size: 50),
+            Positioned(
+              bottom: 8,
+              child: Text("Tap to Play Video",
+                  style: TextStyle(color: Colors.white70, fontSize: 11)),
+            ),
+          ],
+        ),
+      ),
+    );
+  } else if (type == 'audio') {
+    bool isPlayingThis = _isPlayingAudio && _playingAudioUrl == msg;
+
+    return InkWell(
+      onTap: () async {
+        _positionSub?.cancel();
+        _durationSub?.cancel();
+
+        if (isPlayingThis) {
+          try {
             await _audioPlayer.stop();
-            _positionSub?.cancel();
-            _durationSub?.cancel();
+          } catch (_) {}
+          if (mounted) {
             setState(() {
               _isPlayingAudio = false;
               _playingAudioUrl = null;
               _currentAudioPosition = 0;
               _totalAudioDuration = 0;
             });
-          } else {
-            await _audioPlayer.stop();
-            _positionSub?.cancel();
-            _durationSub?.cancel();
-
-            setState(() {
-              _isPlayingAudio = true;
-              _playingAudioUrl = msg;
-              _currentAudioPosition = 0;
-              _totalAudioDuration = 0;
-            });
-
-            await _audioPlayer.play(UrlSource(msg));
-
-            _durationSub = _audioPlayer.onDurationChanged.listen((duration) {
-              if (mounted) {
-                setState(() {
-                  _totalAudioDuration = duration.inSeconds;
-                });
-              }
-            });
-
-            _positionSub = _audioPlayer.onPositionChanged.listen((position) {
-              if (mounted) {
-                setState(() {
-                  _currentAudioPosition = position.inSeconds;
-                });
-              }
-            });
-
-            _audioPlayer.onPlayerComplete.listen((event) {
-              if (mounted) {
-                _positionSub?.cancel();
-                _durationSub?.cancel();
-                setState(() {
-                  _isPlayingAudio = false;
-                  _playingAudioUrl = null;
-                  _currentAudioPosition = 0;
-                  _totalAudioDuration = 0;
-                });
-              }
-            });
           }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.black26,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isPlayingThis
-                    ? Icons.pause_circle_filled
-                    : Icons.play_circle_fill,
-                color: Colors.cyanAccent,
-                size: 28,
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 80,
-                height: 20,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: 10,
-                  itemBuilder: (context, index) {
-                    bool isPassed = false;
-                    if (isPlayingThis && _totalAudioDuration > 0) {
-                      int activeIndex =
-                          ((_currentAudioPosition / _totalAudioDuration) * 10)
-                              .floor();
-                      isPassed = index <= activeIndex;
-                    }
-                    return Container(
-                      width: 4,
-                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                      decoration: BoxDecoration(
-                        color: isPassed ? Colors.cyanAccent : Colors.white30,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                isPlayingThis
-                    ? "${_formatDuration(_currentAudioPosition)} / ${_formatDuration(_totalAudioDuration)}"
-                    : "Voice Message",
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Text(msg, style: const TextStyle(color: Colors.white, fontSize: 16));
-  }
+        } else {
+          try {
+            await _audioPlayer.stop();
+          } catch (_) {}
 
+          if (!mounted) return;
+          setState(() {
+            _isPlayingAudio = true;
+            _playingAudioUrl = msg;
+            _currentAudioPosition = 0;
+            _totalAudioDuration = 0;
+          });
+
+          try {
+            await _audioPlayer.play(UrlSource(msg));
+          } catch (_) {
+            if (mounted) {
+              setState(() {
+                _isPlayingAudio = false;
+                _playingAudioUrl = null;
+                _currentAudioPosition = 0;
+                _totalAudioDuration = 0;
+              });
+            }
+            return;
+          }
+
+          _durationSub = _audioPlayer.onDurationChanged.listen((duration) {
+            if (mounted && _playingAudioUrl == msg) {
+              setState(() {
+                _totalAudioDuration = duration.inSeconds;
+              });
+            }
+          });
+
+          _positionSub = _audioPlayer.onPositionChanged.listen((position) {
+            if (mounted && _playingAudioUrl == msg) {
+              setState(() {
+                _currentAudioPosition = position.inSeconds;
+              });
+            }
+          });
+
+          // 🔴 [মার্ক করা অংশ]: শুধু বর্তমান চালু থাকা অডিও URL-এর জন্য কমপ্লিট হ্যান্ডেল করা
+          _audioPlayer.onPlayerComplete.listen((event) {
+            if (mounted && _playingAudioUrl == msg) {
+              _positionSub?.cancel();
+              _durationSub?.cancel();
+              setState(() {
+                _isPlayingAudio = false;
+                _playingAudioUrl = null;
+                _currentAudioPosition = 0;
+                _totalAudioDuration = 0;
+              });
+            }
+          });
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black26,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isPlayingThis
+                  ? Icons.pause_circle_filled
+                  : Icons.play_circle_fill,
+              color: Colors.cyanAccent,
+              size: 28,
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 80,
+              height: 20,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 10,
+                itemBuilder: (context, index) {
+                  bool isPassed = false;
+                  if (isPlayingThis && _totalAudioDuration > 0) {
+                    int activeIndex =
+                        ((_currentAudioPosition / _totalAudioDuration) * 10)
+                            .floor();
+                    isPassed = index <= activeIndex;
+                  }
+                  return Container(
+                    width: 4,
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    decoration: BoxDecoration(
+                      color: isPassed ? Colors.cyanAccent : Colors.white30,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              isPlayingThis
+                  ? "${_formatDuration(_currentAudioPosition)} / ${_formatDuration(_totalAudioDuration)}"
+                  : "Voice Message",
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  return Text(msg, style: const TextStyle(color: Colors.white, fontSize: 16));
+}
   Future<void> _downloadMedia(String url, String type) async {
     try {
       ScaffoldMessenger.of(context)

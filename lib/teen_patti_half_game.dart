@@ -76,6 +76,11 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
   late AudioPlayer _bgmPlayer;
   static const String _bgmAssetPath = 'sounds/tenpattimusic.mp3'; // এখানে আপনার মিউজিক ফাইলের নাম দিন
 
+ int _tpLastMode = -1;
+  int _tpLastWinIdx = -1;
+  int _tpWinStreak = 0;
+  int _tpLossStreak = 0;
+
   @override
   void initState() {
     super.initState();
@@ -89,14 +94,13 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
 
     _glowAnimation =
         Tween<double>(begin: 2.0, end: 5.5).animate(_glowController);
-     _bgmPlayer = AudioPlayer();
+    _bgmPlayer = AudioPlayer();
     _initAndPlayBackgroundMusic();
     _fetchUserDiamonds();
     _startAboutToStartPhase();
-  
   }
 
- void _initPots() {
+  void _initPots() {
     pots = List.generate(3, (index) {
       return {
         'potTotal': 0,
@@ -236,46 +240,149 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
     });
   }
 
+  int _finalizePotChoice(int idx) {
+    if (pots.length > 1 && idx == _tpLastWinIdx && _random.nextInt(100) < 45) {
+      idx = (idx + 1 + _random.nextInt(pots.length - 1)) % pots.length;
+    }
+    _tpLastWinIdx = idx;
+    return idx;
+  }
+
+  /// মাস্টারমাইন্ড লজিক: পটের মোট চাপ অনুযায়ী রেন্ডম প্যাটার্ন-শিফটিং উইনিং পট নির্বাচন
   int _chooseWinningPotIndex() {
     _spinCounter++;
-    final List<int> zeroBetIndices = [];
-    final List<int> lowBetIndices = [];
+    if (pots.isEmpty) return 0;
 
-    int minBet = 999999999;
-    int maxBet = -1;
-    int highestBetIndex = 0;
-
-    for (int i = 0; i < pots.length; i++) {
-      final int currentBet = (pots[i]['userBet'] as int?) ?? 0;
-      final int totalPot = (pots[i]['potTotal'] as int?) ?? 0;
-
-      if (currentBet == 0 || totalPot == 0) {
-        zeroBetIndices.add(i);
-      }
-      if (totalPot < minBet) {
-        minBet = totalPot;
-      }
-      if (totalPot > maxBet) {
-        maxBet = totalPot;
-        highestBetIndex = i;
-      }
-    }
+    int totalUserBet = 0;
+    int totalPotValue = 0;
+    int activeUserPots = 0;
+    int maxPotVal = 1;
 
     for (int i = 0; i < pots.length; i++) {
-      if (((pots[i]['potTotal'] as int?) ?? 0) == minBet) {
-        lowBetIndices.add(i);
+      final int uBet = (pots[i]['userBet'] as int?) ?? 0;
+      final int pVal = (pots[i]['potTotal'] as int?) ?? 0;
+      totalUserBet += uBet;
+      totalPotValue += pVal;
+      if (uBet > 0) activeUserPots++;
+      if (pVal > maxPotVal) maxPotVal = pVal;
+    }
+
+    if (totalPotValue <= 0 && totalUserBet <= 0) {
+      return _finalizePotChoice(_random.nextInt(pots.length));
+    }
+
+    // ইউজার সব পটে বেট করলে সবচেয়ে কম পট-চাপ বা কম ইউজার বেটের পট বেছে নেওয়া
+    if (activeUserPots >= pots.length) {
+      int bestIdx = 0;
+      int lowestScore = 1 << 60;
+      for (int i = 0; i < pots.length; i++) {
+        final int uBet = (pots[i]['userBet'] as int?) ?? 0;
+        final int pVal = (pots[i]['potTotal'] as int?) ?? 0;
+        final int score = (uBet * 3) + pVal;
+        if (score < lowestScore) {
+          lowestScore = score;
+          bestIdx = i;
+        }
+      }
+      _tpWinStreak = 0;
+      return _finalizePotChoice(bestIdx);
+    }
+
+    // পরপর জিতলে ইউজার বেট নেই এমন পটে রেন্ডম পিক
+    if (_tpWinStreak >= 2) {
+      _tpWinStreak = 0;
+      final List<int> noUserBetIndices = [];
+      for (int i = 0; i < pots.length; i++) {
+        if (((pots[i]['userBet'] as int?) ?? 0) == 0) {
+          noUserBetIndices.add(i);
+        }
+      }
+      if (noUserBetIndices.isNotEmpty) {
+        return _finalizePotChoice(
+          noUserBetIndices[_random.nextInt(noUserBetIndices.length)],
+        );
       }
     }
 
-    final int chance = _random.nextInt(100);
-    if (zeroBetIndices.isNotEmpty && chance < 85) {
-      return zeroBetIndices[_random.nextInt(zeroBetIndices.length)];
-    } else if (chance == 99 && highestBetIndex >= 0) {
-      return highestBetIndex;
-    } else if (lowBetIndices.isNotEmpty) {
-      return lowBetIndices[_random.nextInt(lowBetIndices.length)];
+    // প্রতি রাউন্ডে মোড বদলানো যাতে ইউজার কোনো প্যাটার্ন ধরতে না পারে
+    int mode = _random.nextInt(4);
+    if (mode == _tpLastMode) {
+      mode = (mode + 1 + _random.nextInt(3)) % 4;
     }
-    return _random.nextInt(pots.length);
+    _tpLastMode = mode;
+
+    // মাঝে মাঝে নিয়ন্ত্রিত ছোট হুক উইন দিয়ে আগ্রহ ধরে রাখা
+    bool allowHookWin = false;
+    if (_tpLossStreak >= 3) {
+      allowHookWin = _random.nextInt(100) < 22;
+    } else if (totalUserBet > 0 && totalUserBet <= 5000) {
+      allowHookWin = _random.nextInt(100) < 10;
+    } else if (totalUserBet > 0) {
+      allowHookWin = _random.nextInt(100) < 4;
+    }
+
+    if (allowHookWin) {
+      int topUserBet = 0;
+      final List<int> topUserPotIndices = [];
+      for (int i = 0; i < pots.length; i++) {
+        final int uBet = (pots[i]['userBet'] as int?) ?? 0;
+        if (uBet > topUserBet) {
+          topUserBet = uBet;
+          topUserPotIndices
+            ..clear()
+            ..add(i);
+        } else if (uBet > 0 && uBet == topUserBet) {
+          topUserPotIndices.add(i);
+        }
+      }
+
+      if (topUserPotIndices.isNotEmpty && topUserBet * 2 <= 25000) {
+        return _finalizePotChoice(
+          topUserPotIndices[_random.nextInt(topUserPotIndices.length)],
+        );
+      }
+    }
+
+    // যে পটে মোট বেট/চাপ বেশি সেখানে কম ওয়েট দিয়ে ডায়নামিক রেন্ডম পিক
+    final List<int> weights = List<int>.filled(pots.length, 1);
+    for (int i = 0; i < pots.length; i++) {
+      final int uBet = (pots[i]['userBet'] as int?) ?? 0;
+      final int pVal = (pots[i]['potTotal'] as int?) ?? 0;
+      final double pressureRatio = (pVal / maxPotVal).clamp(0.0, 1.0);
+
+      int w = ((1.0 - pressureRatio) * 80).round() + 5;
+
+      if (uBet > 0) {
+        w = (w ~/ 3).clamp(1, 20);
+      }
+
+      if (mode == 0) {
+        if (uBet == 0) w += 50;
+      } else if (mode == 1) {
+        if (pVal >= maxPotVal) w = 1;
+      } else if (mode == 2) {
+        w = _random.nextInt(30) + (uBet == 0 ? 25 : 2);
+      } else {
+        w = pVal == 0 ? 85 : (w ~/ 2).clamp(2, 35);
+      }
+
+      weights[i] = max(1, w);
+    }
+
+    int totalWeight = 0;
+    for (final w in weights) {
+      totalWeight += w;
+    }
+
+    int roll = _random.nextInt(totalWeight);
+    for (int i = 0; i < pots.length; i++) {
+      roll -= weights[i];
+      if (roll < 0) {
+        return _finalizePotChoice(i);
+      }
+    }
+
+    return _finalizePotChoice(_random.nextInt(pots.length));
   }
 
   void _startRevealAndResult() {
@@ -284,7 +391,7 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
 
     final int winningIndex = _chooseWinningPotIndex();
 
-   final List<_TpMap> possibleResults = [
+    final List<_TpMap> possibleResults = [
       {
         'cards': <_TpMap>[
           {'val': 'K', 'suit': '♠', 'isFaceUp': true},
@@ -350,6 +457,7 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
     if (!mounted) return;
 
     int totalWinnings = 0;
+    int totalMyRoundBet = 0;
 
     setState(() {
       phase = 'result';
@@ -359,6 +467,7 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
         pots[i]['result'] = possibleResults[i]['result'];
 
         final int myBet = (pots[i]['userBet'] as int?) ?? 0;
+        totalMyRoundBet += myBet;
         if (isWin && myBet > 0) {
           totalWinnings += myBet * 2;
         }
@@ -368,6 +477,14 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
         userDiamonds += totalWinnings;
       }
     });
+
+    if (totalWinnings > 0) {
+      _tpWinStreak++;
+      _tpLossStreak = 0;
+    } else if (totalMyRoundBet > 0) {
+      _tpLossStreak++;
+      _tpWinStreak = 0;
+    }
 
     for (int i = 0; i < pots.length; i++) {
       lastRoundBets[i] = (pots[i]['userBet'] as int?) ?? 0;
@@ -477,7 +594,8 @@ class _TeenPattiHalfGameState extends State<TeenPattiHalfGame>
     }
     return '$value';
   }
-Future<void> _initAndPlayBackgroundMusic() async {
+
+  Future<void> _initAndPlayBackgroundMusic() async {
     try {
       await _bgmPlayer.setAudioContext(
         AudioContext(
@@ -498,7 +616,7 @@ Future<void> _initAndPlayBackgroundMusic() async {
       );
       await _bgmPlayer.stop();
       await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
-      await _bgmPlayer.setVolume(0.22); // লো ভলিয়ম
+      await _bgmPlayer.setVolume(0.22); // লো ভলিয়ম
       if (isMusicOn) {
         await _bgmPlayer.play(AssetSource(_bgmAssetPath));
       }

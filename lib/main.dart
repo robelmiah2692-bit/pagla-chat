@@ -7,6 +7,8 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pagla_chat/app_update_manager.dart';
 import 'package:pagla_chat/device_service.dart';
+import 'package:pagla_chat/reels_ad_widget.dart';
+import 'package:pagla_chat/reels_interstitial_ad_manager.dart';
 import 'package:pagla_chat/reels_page.dart';
 import 'package:pagla_chat/widgets/app_loading_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -879,6 +881,18 @@ class _MainNavigationState extends State<MainNavigation>
   int _currentIndex = 0;
   Timer? _heartbeatTimer; // 🔥 অনলাইন স্ট্যাটাস এবং হার্টবিট টাইমার
 
+ // রিলস ট্যাব থেকে বের হওয়ার সময় সব অডিও, ভিডিও ও অ্যাড সেশন বন্ধ করা
+  void _stopReelsAudioIfLeaving(int nextIndex) {
+    if (_currentIndex == 1 && nextIndex != 1) {
+      try {
+        ReelsAdWidget.disposeAllActiveAds();
+        ReelsInterstitialAdManager.disposeAd();
+        VideoCacheManager.pauseAll();
+        VideoCacheManager.disposeAll();
+      } catch (_) {}
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -912,6 +926,12 @@ class _MainNavigationState extends State<MainNavigation>
       _updateUserPresence(true); // অ্যাপে ফিরে আসলে অনলাইন
       _startHeartbeat(); // হার্টবিট পুনরায় চালু
     } else {
+      // 🔴 [মার্ক করা অংশ]: ব্যাকগ্রাউন্ডে বা ইনঅ্যাক্টিভ হলে রিলস অডিও পজ করা
+      if (_currentIndex == 1) {
+        try {
+          VideoCacheManager.pauseAll();
+        } catch (_) {}
+      }
       _heartbeatTimer?.cancel(); // ব্যাকগ্রাউন্ডে গেলে টাইমার বন্ধ
       _updateUserPresence(false); // সাথে সাথে অফলাইন করে দেওয়া
     }
@@ -940,6 +960,10 @@ class _MainNavigationState extends State<MainNavigation>
 
   @override
   void dispose() {
+    // 🔴 [মার্ক করা অংশ]: নেভিগেশন ডিসপোজ হলে রিলস অডিও বন্ধ করা
+    try {
+      VideoCacheManager.pauseAll();
+    } catch (_) {}
     _heartbeatTimer?.cancel(); // টাইমার বন্ধ করা
     WidgetsBinding.instance.removeObserver(this);
     _updateUserPresence(false); // পেজ ডিসপোজ হলে অফলাইন করে দেওয়া
@@ -1078,6 +1102,8 @@ class _MainNavigationState extends State<MainNavigation>
                   top: -10,
                   child: GestureDetector(
                     onTap: () {
+                      // 🔴 [মার্ক করা অংশ]: রিলস থেকে রুম/মাইক ট্যাবে যাওয়ার আগে অডিও বন্ধ করা
+                      _stopReelsAudioIfLeaving(2);
                       setState(() {
                         _currentIndex = 2;
                       });
@@ -1124,6 +1150,8 @@ class _MainNavigationState extends State<MainNavigation>
 
     return GestureDetector(
       onTap: () {
+        // 🔴 [মার্ক করা অংশ]: রিলস থেকে অন্য ট্যাবে যাওয়ার আগে অডিও বন্ধ করা
+        _stopReelsAudioIfLeaving(index);
         setState(() {
           _currentIndex = index;
         });

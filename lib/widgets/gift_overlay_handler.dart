@@ -3,7 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lottie/lottie.dart';
 import 'dart:math' as math;
 
-class GiftOverlayHandler extends StatelessWidget {
+class GiftOverlayHandler extends StatefulWidget {
   final bool isGiftAnimating;
   final String currentGiftImage;
   final bool isFullScreenBinding;
@@ -24,25 +24,50 @@ class GiftOverlayHandler extends StatelessWidget {
   });
 
   @override
+  State<GiftOverlayHandler> createState() => _GiftOverlayHandlerState();
+}
+
+class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
+  final math.Random _random = math.Random();
+  int _animationType = 0;
+  String _lastGiftKey = '';
+
+  void _syncAnimationTypeIfNeeded() {
+    final key = '${widget.currentGiftImage}_${widget.senderName}_${widget.receiverName}';
+    if (widget.isGiftAnimating && key != _lastGiftKey) {
+      _lastGiftKey = key;
+      _animationType = _random.nextInt(3);
+    } else if (!widget.isGiftAnimating) {
+      _lastGiftKey = '';
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (!isGiftAnimating || currentGiftImage.isEmpty)
+    if (!widget.isGiftAnimating || widget.currentGiftImage.isEmpty) {
+      _lastGiftKey = '';
       return const SizedBox.shrink();
+    }
 
     // ==========================================================
     // ভিডিও গিফটের থাম্বনেইল ইমেজ ফিল্টার চেক:
     // যদি লিংকটিতে 'tumbail', 'videogift' অথবা 'Th.' থাকে, তবে এটি ইমেজ ওভারলে হিসেবে দেখাবে না।
-    // কারণ এটি ভিডিও গিফট এবং এর জন্য আলাদা ভিডিও প্লেয়ার কাজ করবে।
+    // কারণ এটি ভিডিও গিফট এবং এর জন্য আলাদা ভিডিও প্লেয়ার কাজ করবে।
     // ==========================================================
-    bool isVideoThumbnail = currentGiftImage.contains('/tumbail/') ||
-        currentGiftImage.toLowerCase().contains('th.') ||
-        currentGiftImage.contains('videogift');
+    final lowerUrl = widget.currentGiftImage.toLowerCase();
+    final bool isVideoThumbnail = widget.currentGiftImage.contains('/tumbail/') ||
+        lowerUrl.contains('th.') ||
+        lowerUrl.contains('videogift');
     if (isVideoThumbnail) {
       return const SizedBox.shrink();
     }
 
-    final double fullHeight = MediaQuery.of(context).size.height;
-    final double fullWidth = MediaQuery.of(context).size.width;
-    final int animationType = math.Random().nextInt(3);
+    _syncAnimationTypeIfNeeded();
+
+    final size = MediaQuery.sizeOf(context);
+    final double fullHeight = size.height;
+    final double fullWidth = size.width;
+    final int animationType = _animationType;
 
     return IgnorePointer(
       ignoring: true,
@@ -54,6 +79,7 @@ class GiftOverlayHandler extends StatelessWidget {
           children: [
             // ২. ফুল স্ক্রিন গিফট এবং নাম/ছবি
             TweenAnimationBuilder<double>(
+              key: ValueKey(_lastGiftKey),
               duration: const Duration(milliseconds: 1400),
               curve: Curves.fastOutSlowIn,
               tween: Tween<double>(begin: 0.0, end: 1.0),
@@ -65,7 +91,7 @@ class GiftOverlayHandler extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   // মেইন গিফট যা চারপাশ থেকে মিশে যাবে
-                  _buildFullScreenSoftGift(context),
+                  _buildFullScreenSoftGift(fullWidth, fullHeight),
 
                   // নাম এবং প্রোফাইল ছবি
                   Positioned(
@@ -81,8 +107,8 @@ class GiftOverlayHandler extends StatelessWidget {
     );
   }
 
-  Widget _buildFullScreenSoftGift(BuildContext context) {
-    bool isLottie = currentGiftImage.toLowerCase().endsWith('.json');
+  Widget _buildFullScreenSoftGift(double fullWidth, double fullHeight) {
+    final bool isLottie = widget.currentGiftImage.toLowerCase().endsWith('.json');
 
     return ShaderMask(
       shaderCallback: (rect) {
@@ -99,11 +125,11 @@ class GiftOverlayHandler extends StatelessWidget {
       },
       blendMode: BlendMode.dstIn,
       child: SizedBox(
-        width: MediaQuery.of(context).size.width,
-        height: MediaQuery.of(context).size.height,
+        width: fullWidth,
+        height: fullHeight,
         child: isLottie
             ? Lottie.network(
-                currentGiftImage,
+                widget.currentGiftImage,
                 fit: BoxFit.contain,
                 repeat: true,
                 errorBuilder: (context, error, stackTrace) => const Icon(
@@ -112,7 +138,7 @@ class GiftOverlayHandler extends StatelessWidget {
                     color: Colors.yellow),
               )
             : CachedNetworkImage(
-                imageUrl: currentGiftImage,
+                imageUrl: widget.currentGiftImage,
                 fit: BoxFit.contain,
                 alignment: Alignment.center,
                 placeholder: (context, url) => const SizedBox.shrink(),
@@ -141,10 +167,10 @@ class GiftOverlayHandler extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildUserAvatar(senderImage),
+          _buildUserAvatar(widget.senderImage),
           const SizedBox(width: 8),
           Text(
-            senderName,
+            widget.senderName,
             style: const TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
           ),
@@ -153,12 +179,12 @@ class GiftOverlayHandler extends StatelessWidget {
             child: Icon(Icons.bolt, color: Colors.yellowAccent, size: 24),
           ),
           Text(
-            receiverName,
+            widget.receiverName,
             style: const TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
           ),
           const SizedBox(width: 8),
-          _buildUserAvatar(receiverImage),
+          _buildUserAvatar(widget.receiverImage),
         ],
       ),
     );
@@ -175,7 +201,12 @@ class GiftOverlayHandler extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: imageUrl.isNotEmpty
-            ? CachedNetworkImage(imageUrl: imageUrl, fit: BoxFit.cover)
+            ? CachedNetworkImage(
+                imageUrl: imageUrl,
+                fit: BoxFit.cover,
+                memCacheWidth: 105,
+                memCacheHeight: 105,
+              )
             : Container(
                 color: Colors.grey,
                 child: const Icon(Icons.person, size: 20, color: Colors.white)),
@@ -188,17 +219,20 @@ class GiftOverlayHandler extends StatelessWidget {
     if (type == 0) {
       return Transform.translate(
         offset: Offset(0, (1.0 - value) * 400),
-        child: Opacity(opacity: value, child: child),
+        child: Opacity(opacity: value.clamp(0.0, 1.0), child: child),
       );
     } else if (type == 1) {
       return Transform.scale(
         scale: 0.3 + (value * 0.7),
-        child: Opacity(opacity: value, child: child),
+        child: Opacity(opacity: value.clamp(0.0, 1.0), child: child),
       );
     } else {
       return Transform.rotate(
         angle: (1.0 - value) * 0.4,
-        child: Transform.scale(scale: value, child: child),
+        child: Transform.scale(
+          scale: value,
+          child: Opacity(opacity: value.clamp(0.0, 1.0), child: child),
+        ),
       );
     }
   }

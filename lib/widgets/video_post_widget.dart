@@ -256,19 +256,20 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl))
-      ..initialize().then((_) {
-        if (mounted) {
-          setState(() {
-            _isInitialized = true;
-          });
-          _controller.addListener(_videoListener);
-        }
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+    _controller.initialize().then((_) {
+      if (!mounted) return;
+      _controller.addListener(_videoListener);
+      setState(() {
+        _isInitialized = true;
       });
+    }).catchError((_) {
+      // নেট বা লোডিং সমস্যায় আটকে না থেকে নিরাপদে হ্যান্ডেল করা
+    });
   }
 
   void _videoListener() {
-    if (!mounted) return;
+    if (!mounted || !_isInitialized || !_controller.value.isInitialized) return;
     if (_controller.value.position >= _controller.value.duration) {
       setState(() {
         _isPlaying = false;
@@ -281,10 +282,17 @@ class _FeedVideoPlayerState extends State<FeedVideoPlayer> {
   @override
   void dispose() {
     _controller.removeListener(_videoListener);
-    _controller.dispose();
+    final controllerToDispose = _controller;
+    Future.microtask(() async {
+      try {
+        if (controllerToDispose.value.isPlaying) {
+          await controllerToDispose.pause();
+        }
+        await controllerToDispose.dispose();
+      } catch (_) {}
+    });
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     if (!_isInitialized) {

@@ -55,11 +55,15 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     _initFollowingListener();
   }
 
-  @override
+ @override
   void didUpdateWidget(covariant ReelsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive != widget.isActive) {
       _syncWakelock();
+      // 🔴 [মার্ক করা অংশ]: রিলস ট্যাব ইনঅ্যাক্টিভ হলে সব ভিডিও পজ করা
+      if (!widget.isActive) {
+        VideoCacheManager.pauseAll();
+      }
     }
   }
 
@@ -74,7 +78,9 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WakelockPlus.disable(); // 🔒 পেজ বন্ধ হলে স্ক্রিন লক স্বাভাবিক করে দেওয়া
+    // 🔴 [মার্ক করা অংশ]: রিলস পেজ ডিসপোজ হওয়ার আগে পজ করা
+    VideoCacheManager.pauseAll();
+    WakelockPlus.disable(); // 🔒 পেজ বন্ধ হলে স্ক্রিন লক স্বাভাবিক করে দেওয়া
     WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _currentIndexNotifier.dispose();
@@ -88,6 +94,8 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
+      // 🔴 [মার্ক করা অংশ]: অ্যাপ ব্যাকগ্রাউন্ডে গেলে রিলস অডিও পজ করা
+      VideoCacheManager.pauseAll();
       setState(() {
         _isAppInForeground = false;
       });
@@ -249,7 +257,7 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
             );
           }
 
-          // 🔥 ঠিক এই জায়গায় Following / For You ট্যাব অনুযায়ী ফিল্টার ও PageView বসানো হলো
+          // 🔥 ঠিক এই জায়গায় Following / For You ট্যাব অনুযায়ী ফিল্টার ও PageView বসানো হলো
           return ValueListenableBuilder<bool>(
             valueListenable: _isFollowingTabNotifier,
             builder: (context, isFollowingTab, _) {
@@ -300,11 +308,11 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
                 onPageChanged: (index) {
                   _currentIndexNotifier.value = index;
 
-                  if ((index + 1) % 4 == 0) {
+                  if (isPageActive && (index + 1) % 4 == 0) {
                     ReelsInterstitialAdManager.showAd();
                   }
 
-                 int currentVideoIndex = index - (index ~/ 4);
+                  int currentVideoIndex = index - (index ~/ 4);
                   int nextVideoIndex = currentVideoIndex + 1;
                   if (nextVideoIndex < activeVideoDocs.length) {
                     final nextData = activeVideoDocs[nextVideoIndex].data()
@@ -319,7 +327,10 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
                   bool isAdSlot = (index > 0 && (index + 1) % 4 == 0);
 
                   if (isAdSlot) {
-                    return const ReelsAdWidget();
+                    if (!isPageActive) {
+                      return const SizedBox.shrink();
+                    }
+                    return ReelsAdWidget(key: ValueKey('reels_ad_$index'));
                   }
 
                   int videoIndex = index - (index ~/ 4);
@@ -374,7 +385,6 @@ class _ReelsPageState extends State<ReelsPage> with WidgetsBindingObserver {
     );
   }
 }
-
 class VideoCacheManager {
   static final Map<String, VideoPlayerController> _cache = {};
   static final Set<String> _initializing = {};
@@ -407,16 +417,73 @@ class VideoCacheManager {
     try {
       await controller.initialize();
       await controller.setLooping(false);
-    } catch (e) {
-      debugPrint("Preload error: $e");
+    } catch (_) {
       _cache.remove(url);
     } finally {
       _initializing.remove(url);
     }
   }
 
-  static void disposeControllers(List<String> activeUrls) {}
+  // ক্যাশে থাকা সব ভিডিও পজ করার মেথড
+  static void pauseAll() {
+    for (final entry in _cache.entries) {
+      final controller = entry.value;
+      try {
+        if (controller.value.isInitialized && controller.value.isPlaying) {
+          controller.pause();
+        }
+      } catch (_) {}
+    }
+  }
+
+  // ক্যাশে থাকা সব কন্ট্রোলার পজ ও ডিসপোজ করে সেশন বন্ধ করা
+  static Future<void> disposeAll() async {
+    final entries = _cache.entries.toList();
+    _cache.clear();
+    _initializing.clear();
+
+    for (final entry in entries) {
+      final controller = entry.value;
+      try {
+        if (controller.value.isInitialized && controller.value.isPlaying) {
+          await controller.pause();
+        }
+      } catch (_) {}
+      try {
+        await controller.setVolume(0.0);
+      } catch (_) {}
+      try {
+        await controller.dispose();
+      } catch (_) {}
+    }
+  }
+
+  // অপ্রয়োজনীয় কন্ট্রোলার পজ ও ডিসপোজ করে ক্যাশ থেকে সরানোর মেথড
+  static void disposeControllers(List<String> activeUrls) {
+    final activeSet = activeUrls.toSet();
+    final keysToRemove = _cache.keys
+        .where((url) => activeSet.isEmpty || !activeSet.contains(url))
+        .toList();
+
+    for (final url in keysToRemove) {
+      final controller = _cache.remove(url);
+      if (controller != null) {
+        try {
+          if (controller.value.isInitialized && controller.value.isPlaying) {
+            controller.pause();
+          }
+        } catch (_) {}
+        try {
+          controller.setVolume(0.0);
+        } catch (_) {}
+        try {
+          controller.dispose();
+        } catch (_) {}
+      }
+    }
+  }
 }
+
 class ReelVideoPlayerItem extends StatefulWidget {
   final String videoUrl;
   final String userName;
@@ -428,8 +495,8 @@ class ReelVideoPlayerItem extends StatefulWidget {
   final String postId;
   final bool isActive;
   final bool isPreload;
-  final bool isFollowingTab; // ✅ যুক্ত করা হলো
-  final ValueChanged<bool> onTabChanged; // ✅ যুক্ত করা হলো
+  final bool isFollowingTab;
+  final ValueChanged<bool> onTabChanged;
   final VoidCallback onVideoEnded;
 
   const ReelVideoPlayerItem({
@@ -444,8 +511,8 @@ class ReelVideoPlayerItem extends StatefulWidget {
     required this.postId,
     required this.isActive,
     required this.isPreload,
-    this.isFollowingTab = false, // ✅ যুক্ত করা হলো
-    required this.onTabChanged, // ✅ যুক্ত করা হলো
+    this.isFollowingTab = false,
+    required this.onTabChanged,
     required this.onVideoEnded,
   });
 
@@ -464,7 +531,7 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
   @override
   bool get wantKeepAlive => true;
 
- @override
+  @override
   void initState() {
     super.initState();
     _initVideoController();
@@ -491,9 +558,7 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
         _applyVolumeState();
         _applyPlayState();
         setState(() {});
-      }).catchError((error) {
-        debugPrint("Video initialization error: $error");
-      });
+      }).catchError((_) {});
     }
   }
 
@@ -502,27 +567,39 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
     try {
       _controller.removeListener(_videoListener);
       if (_controller.value.isInitialized) {
+        _controller.setVolume(0.0);
         _controller.pause();
       }
     } catch (_) {}
     super.dispose();
   }
+
   void _applyPlayState() {
     if (widget.isActive) {
       _hasEndedTriggered = false;
+      _applyVolumeState();
       if (!_userPaused) {
         _controller.play();
         _isPlaying = true;
       }
     } else if (widget.isPreload) {
-      _controller.pause();
+      try {
+        if (_controller.value.isInitialized) {
+          _controller.setVolume(0.0);
+          _controller.pause();
+        }
+      } catch (_) {}
       _isPlaying = false;
     } else {
-      _controller.pause();
+      try {
+        if (_controller.value.isInitialized) {
+          _controller.setVolume(0.0);
+          _controller.pause();
+        }
+      } catch (_) {}
       _isPlaying = false;
     }
   }
-
   void _videoListener() {
     if (!mounted || !_isInitialized || !_controller.value.isInitialized) return;
 
@@ -541,9 +618,15 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
   @override
   void didUpdateWidget(covariant ReelVideoPlayerItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive ||
+        oldWidget.isPreload != widget.isPreload) {
+      debugPrint(
+          "🔄 [ITEM_UPDATE] postId=${widget.postId} | active: ${oldWidget.isActive}->${widget.isActive} | preload: ${oldWidget.isPreload}->${widget.isPreload} | init=$_isInitialized");
+    }
     if (_isInitialized) {
       if (widget.isActive) {
         _hasEndedTriggered = false;
+        _applyVolumeState();
         if (!_userPaused) {
           _controller.play();
           _isPlaying = true;
@@ -552,13 +635,16 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
         if (!widget.isPreload) {
           _userPaused = false;
         }
-        _controller.pause();
+        try {
+          if (_controller.value.isInitialized) {
+            _controller.setVolume(0.0);
+            _controller.pause();
+          }
+        } catch (_) {}
         _isPlaying = false;
       }
     }
   }
-
-  
 
   void _togglePlayPause() {
     setState(() {
@@ -588,7 +674,6 @@ class _ReelVideoPlayerItemState extends State<ReelVideoPlayerItem>
     });
     _applyVolumeState();
   }
-
   void _toggleLike(String pId, String postOwnerId, List currentLikes) async {
     DocumentReference ref =
         FirebaseFirestore.instance.collection('stories').doc(pId);

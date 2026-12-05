@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 class ReelsInterstitialAdManager {
@@ -15,24 +14,31 @@ class ReelsInterstitialAdManager {
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (InterstitialAd ad) {
+          _interstitialAd?.dispose();
           _interstitialAd = ad;
           _isAdLoaded = true;
-          debugPrint('Reels Interstitial Ad loaded successfully.');
-          
-          // অ্যাড ক্লোড বা ফেল হলে মেমোরি থেকে ক্লিয়ার করে আবার লোড করার জন্য সেটআপ
+
+          // অ্যাড ক্লোজ বা ফেল হলে মেমোরি থেকে ক্লিয়ার করে আবার লোড করার জন্য সেটআপ
           _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
             onAdDismissedFullScreenContent: (InterstitialAd ad) {
               ad.dispose();
+              if (_interstitialAd == ad) {
+                _interstitialAd = null;
+                _isAdLoaded = false;
+              }
               loadAd(); // পরবর্তী বারের জন্য নতুন অ্যাড প্রি-লোড করে রাখা
             },
             onAdFailedToShowFullScreenContent: (InterstitialAd ad, AdError error) {
               ad.dispose();
+              if (_interstitialAd == ad) {
+                _interstitialAd = null;
+                _isAdLoaded = false;
+              }
               loadAd();
             },
           );
         },
         onAdFailedToLoad: (LoadAdError error) {
-          debugPrint('Reels Interstitial Ad failed to load: $error');
           _isAdLoaded = false;
           _interstitialAd = null;
         },
@@ -43,12 +49,22 @@ class ReelsInterstitialAdManager {
   // অ্যাড শো করার মেথড
   static void showAd() {
     if (_isAdLoaded && _interstitialAd != null) {
-      _interstitialAd!.show();
+      final adToShow = _interstitialAd!;
       _interstitialAd = null;
       _isAdLoaded = false;
+      adToShow.show();
     } else {
-      debugPrint('Interstitial Ad is not ready yet.');
       loadAd(); // যদি লোড না থাকে তবে ব্যাকগ্রাউন্ডে লোড কল করে রাখা
     }
+  }
+
+  // রিলস থেকে বের হলে লোড থাকা ইন্টার্সটিশিয়াল অ্যাড ডিসপোজ করা
+  static void disposeAd() {
+    final ad = _interstitialAd;
+    _interstitialAd = null;
+    _isAdLoaded = false;
+    try {
+      ad?.dispose();
+    } catch (_) {}
   }
 }
