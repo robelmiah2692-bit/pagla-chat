@@ -1,47 +1,271 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-class DutyTimingScreen extends StatelessWidget {
+class DutyTimingScreen extends StatefulWidget {
   final String userDocId;
 
   const DutyTimingScreen({Key? key, required this.userDocId}) : super(key: key);
 
-  String _getCurrentMonthName() {
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    final now = DateTime.now();
-    return months[(now.month - 1).clamp(0, 11)];
+  @override
+  State<DutyTimingScreen> createState() => _DutyTimingScreenState();
+}
+
+class _DutyTimingScreenState extends State<DutyTimingScreen> {
+  static const List<String> _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  bool _isRollingOverMonth = false;
+  String? _lastHandledRolloverKey;
+
+  String _monthNameFromNumber(int month) {
+    return _monthNames[(month - 1).clamp(0, 11)];
   }
 
-  void _showCardSnackBar(BuildContext context, String message, Color bgColor) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: bgColor,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+  String _getCurrentMonthName() {
+    return _monthNameFromNumber(DateTime.now().month);
+  }
+
+  String _monthKey(int year, int month) {
+    final m = month.toString().padLeft(2, '0');
+    return '$year-$m';
+  }
+
+  String _dateKey(int year, int month, int day) {
+    final m = month.toString().padLeft(2, '0');
+    final d = day.toString().padLeft(2, '0');
+    return '$year-$m-$d';
+  }
+
+  String _formatHoursAndMinutes(int minutes) {
+    final safeMin = minutes < 0 ? 0 : minutes;
+    final h = safeMin ~/ 60;
+    final m = safeMin % 60;
+    if (h > 0 && m > 0) return '${h}h ${m}m';
+    if (h > 0) return '${h}h';
+    return '${m}m';
+  }
+
+  int _parseInt(dynamic raw) {
+    if (raw == null) return 0;
+    if (raw is int) return raw;
+    if (raw is double) return raw.round();
+    return int.tryParse(raw.toString()) ?? 0;
+  }
+
+  double _parseDouble(dynamic raw) {
+    if (raw == null) return 0.0;
+    if (raw is double) return raw;
+    if (raw is int) return raw.toDouble();
+    return double.tryParse(raw.toString()) ?? 0.0;
+  }
+
+  /// ইউজারের ডকুমেন্ট থেকে দিনভিত্তিক মিনিট ম্যাপ বের করা (বিভিন্ন ফিল্ড নাম সাপোর্টসহ)
+  Map<String, int> _extractDailyMinutesMap(Map<String, dynamic> userData) {
+    final Map<String, int> result = {};
+
+    void mergeMap(dynamic source) {
+      if (source is Map) {
+        source.forEach((key, val) {
+          final k = key.toString();
+          final mins = val is Map
+              ? _parseInt(val['minutes'] ?? val['mins'] ?? val['totalMinutes'])
+              : _parseInt(val);
+          if (k.isNotEmpty && mins > 0) {
+            result[k] = (result[k] ?? 0) + mins;
+          }
+        });
+      }
+    }
+
+    mergeMap(userData['dailyDutyMinutes']);
+    mergeMap(userData['dailyDutyLogs']);
+    mergeMap(userData['dutyByDate']);
+
+    return result;
+  }
+
+  /// লাস্ট ৬ মাসের রেকর্ড লিস্ট পার্স করা
+  List _extractSixMonthHistory(Map<String, dynamic> userData) {
+    final rawList = userData['sixMonthDutyHistory'] ?? userData['monthlyDutyHistory'];
+    final List list = [];
+
+    if (rawList is List) {
+      for (final item in rawList) {
+        if (item is Map) {
+          final mKey = (item['monthKey'] ?? '').toString();
+          final monthNum = _parseInt(item['month']);
+          final yearNum = _parseInt(item['year']);
+          final monthName = (item['monthName'] ??
+                  (monthNum >= 1 && monthNum <= 12
+                      ? _monthNameFromNumber(monthNum)
+                      : 'Month'))
+              .toString();
+          final mins = _parseInt(item['minutes'] ?? item['totalMinutes']);
+          final hrs = item['hours'] != null
+              ? _parseDouble(item['hours'])
+              : double.parse((mins / 60.0).toStringAsFixed(2));
+
+          list.add({
+            'monthKey': mKey,
+            'year': yearNum,
+            'month': monthNum,
+            'monthName': monthName,
+            'minutes': mins,
+            'hours': hrs,
+          });
+        }
+      }
+    }
+
+    list.sort((a, b) => (b['monthKey'] ?? '').toString().compareTo((a['monthKey'] ?? '').toString()));
+    if (list.length > 6) {
+      return list.sublist(0, 6);
+    }
+    return list;
+  }
+
+  /// মাস শেষ হয়ে নতুন মাস শুরু হলে আগের মাসের মোট হিসেব লাস্ট ৬ মাসে যোগ করে পুরনো ফিল্ড রিসেট করা
+  Future<void> _handleMonthRolloverIfNeeded({
+    required Map<String, dynamic> userData,
+    required DateTime now,
+    required String currentMonthKey,
+    required Map<String, int> dailyMap,
+    required int fallbackTotalMinutes,
+  }) async {
+    final storedMonthKey = (userData['dutyCycleMonthKey'] ?? '').toString();
+
+    // প্রথমবার শুরু হলে বর্তমান মাসের key সেট করে দেওয়া
+    if (storedMonthKey.isEmpty) {
+      final guardKey = 'init_$currentMonthKey';
+      if (_isRollingOverMonth || _lastHandledRolloverKey == guardKey) return;
+      _isRollingOverMonth = true;
+      _lastHandledRolloverKey = guardKey;
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.userDocId)
+            .set({
+          'dutyCycleMonthKey': currentMonthKey,
+          'currentMonthName': _monthNameFromNumber(now.month),
+        }, SetOptions(merge: true));
+      } catch (_) {} finally {
+        if (mounted) _isRollingOverMonth = false;
+      }
+      return;
+    }
+
+    if (storedMonthKey == currentMonthKey) return;
+
+    final rolloverGuard = '${storedMonthKey}_to_$currentMonthKey';
+    if (_isRollingOverMonth || _lastHandledRolloverKey == rolloverGuard) return;
+
+    _isRollingOverMonth = true;
+    _lastHandledRolloverKey = rolloverGuard;
+
+    try {
+      int prevYear = now.year;
+      int prevMonth = now.month - 1;
+      if (prevMonth < 1) {
+        prevMonth = 12;
+        prevYear -= 1;
+      }
+
+      final parts = storedMonthKey.split('-');
+      if (parts.length == 2) {
+        final parsedY = int.tryParse(parts[0]);
+        final parsedM = int.tryParse(parts[1]);
+        if (parsedY != null && parsedM != null && parsedM >= 1 && parsedM <= 12) {
+          prevYear = parsedY;
+          prevMonth = parsedM;
+        }
+      }
+
+      final prevPrefix = _monthKey(prevYear, prevMonth);
+      int archivedMinutes = 0;
+      dailyMap.forEach((dateStr, mins) {
+        if (dateStr.startsWith(prevPrefix)) {
+          archivedMinutes += mins;
+        }
+      });
+
+      if (archivedMinutes == 0 && userData['currentMonthMinutes'] != null) {
+        archivedMinutes = _parseInt(userData['currentMonthMinutes']);
+      }
+      if (archivedMinutes == 0 && fallbackTotalMinutes > 0) {
+        archivedMinutes = fallbackTotalMinutes;
+      }
+
+      final double archivedHours =
+          double.parse((archivedMinutes / 60.0).toStringAsFixed(2));
+      final String prevMonthName = _monthNameFromNumber(prevMonth);
+
+      final List history = _extractSixMonthHistory(userData);
+      history.removeWhere((e) => (e['monthKey'] ?? '').toString() == prevPrefix);
+      history.insert(0, {
+        'monthKey': prevPrefix,
+        'year': prevYear,
+        'month': prevMonth,
+        'monthName': prevMonthName,
+        'minutes': archivedMinutes,
+        'hours': archivedHours,
+      });
+
+      history.sort(
+          (a, b) => (b['monthKey'] ?? '').toString().compareTo((a['monthKey'] ?? '').toString()));
+      final List trimmedSixMonths =
+          history.length > 6 ? history.sublist(0, 6) : history;
+
+      // পুরনো মাসের দিনভিত্তিক এন্ট্রিগুলো মুছে নতুন মাসের রানিং ফিল্ড শুরু করা
+      final Map<String, int> cleanedDailyMap = {};
+      dailyMap.forEach((dateStr, mins) {
+        if (!dateStr.startsWith(prevPrefix)) {
+          cleanedDailyMap[dateStr] = mins;
+        }
+      });
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userDocId)
+          .set({
+        'dutyCycleMonthKey': currentMonthKey,
+        'currentMonthName': _monthNameFromNumber(now.month),
+        'currentMonthMinutes': 0,
+        'currentMonthHours': 0.0,
+        'dailyDutyMinutes': cleanedDailyMap,
+        'dailyDutyLogs': FieldValue.delete(),
+        'dutyByDate': FieldValue.delete(),
+        'sixMonthDutyHistory': trimmedSixMonths,
+        'lastClosedMonthSummary': {
+          'monthKey': prevPrefix,
+          'monthName': prevMonthName,
+          'year': prevYear,
+          'minutes': archivedMinutes,
+          'hours': archivedHours,
+        },
+      }, SetOptions(merge: true));
+    } catch (_) {} finally {
+      if (mounted) _isRollingOverMonth = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final DateTime now = DateTime.now();
+    final String currentMonthName = _monthNameFromNumber(now.month);
+    final String currentMonthKey = _monthKey(now.year, now.month);
+
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
       appBar: AppBar(
@@ -57,7 +281,7 @@ class DutyTimingScreen extends StatelessWidget {
       body: StreamBuilder<DocumentSnapshot>(
         stream: FirebaseFirestore.instance
             .collection('users')
-            .doc(userDocId)
+            .doc(widget.userDocId)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -74,14 +298,63 @@ class DutyTimingScreen extends StatelessWidget {
           }
 
           var userData = snapshot.data!.data() as Map<String, dynamic>;
-          int totalMinutes = userData['totalRoomMinutes'] ?? 0;
-          double totalHours = (userData['totalRoomHours'] ?? 0.0).toDouble();
+          int totalMinutes = _parseInt(userData['totalRoomMinutes']);
+          double totalHours = userData['totalRoomHours'] != null
+              ? _parseDouble(userData['totalRoomHours'])
+              : double.parse((totalMinutes / 60.0).toStringAsFixed(2));
           String lastRoom = userData['lastActiveRoom'] ?? 'N/A';
 
           var diamondData = userData['diamonds'];
           int userDiamonds = (diamondData is String)
               ? (int.tryParse(diamondData) ?? 0)
-              : (diamondData ?? 0).toInt();
+              : _parseInt(diamondData);
+
+          final Map<String, int> dailyMap = _extractDailyMinutesMap(userData);
+          final List sixMonthHistory =
+              _extractSixMonthHistory(userData);
+
+          // মাস বদলে গেলে স্বয়ংক্রিয়ভাবে আগের মাসের হিসেব আর্কাইভ ও রিসেট ট্রিগার
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _handleMonthRolloverIfNeeded(
+              userData: userData,
+              now: now,
+              currentMonthKey: currentMonthKey,
+              dailyMap: dailyMap,
+              fallbackTotalMinutes: totalMinutes,
+            );
+          });
+
+          // বর্তমান মাসের ১ তারিখ থেকে আজকের দিন পর্যন্ত রানিং দিনের হিসেব
+          int runningMonthMinutes = 0;
+          int presentDaysCount = 0;
+          int absentDaysCount = 0;
+          final List runningDayItems = [];
+
+          for (int day = 1; day <= now.day; day++) {
+            final dKey = _dateKey(now.year, now.month, day);
+            final mins = dailyMap[dKey] ?? 0;
+            final bool isPresent = mins > 0;
+            if (isPresent) {
+              runningMonthMinutes += mins;
+              presentDaysCount++;
+            } else {
+              absentDaysCount++;
+            }
+            runningDayItems.add({
+              'day': day,
+              'dateKey': dKey,
+              'minutes': mins,
+              'isPresent': isPresent,
+            });
+          }
+
+          // নতুন থেকে পুরনো তারিখের ক্রমে দেখানো (১ তারিখ থেকে শুরু হওয়া সব দিনই লিস্টে আছে)
+          final List orderedDayItems =
+              runningDayItems.reversed.toList();
+
+          final double runningMonthHours =
+              double.parse((runningMonthMinutes / 60.0).toStringAsFixed(2));
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
@@ -119,6 +392,29 @@ class DutyTimingScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 20),
+
+                // ২.৫ বর্তমান মাসের ১ তারিখ থেকে রানিং দিনের হিসেব ও লাল দাগে Absent লিস্ট
+                _buildRunningMonthDutyCard(
+                  monthName: currentMonthName,
+                  year: now.year,
+                  upToDay: now.day,
+                  runningMinutes: runningMonthMinutes,
+                  runningHours: runningMonthHours,
+                  presentDays: presentDaysCount,
+                  absentDays: absentDaysCount,
+                  dayItems: orderedDayItems,
+                ),
+                const SizedBox(height: 20),
+
+                // ২.৬ লাস্ট ৬ মাসের ডিউটি হিসেব (মাস শেষ হলে মাসের নামসহ জমা থাকবে)
+                _buildSixMonthHistoryCard(
+                  history: sixMonthHistory,
+                  lastClosedSummary: userData['lastClosedMonthSummary'] is Map
+                      ? Map<String, dynamic>.from(
+                          userData['lastClosedMonthSummary'] as Map)
+                      : null,
                 ),
                 const SizedBox(height: 20),
 
@@ -164,7 +460,10 @@ class DutyTimingScreen extends StatelessWidget {
                                 SizedBox(width: 4),
                                 Text(
                                   "Live Active",
-                                  style: TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      color: Colors.greenAccent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -247,6 +546,276 @@ class DutyTimingScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildRunningMonthDutyCard({
+    required String monthName,
+    required int year,
+    required int upToDay,
+    required int runningMinutes,
+    required double runningHours,
+    required int presentDays,
+    required int absentDays,
+    required List dayItems,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.amber.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                "$monthName $year (Day 1 - $upToDay)",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  "$runningHours hrs ($runningMinutes m)",
+                  style: const TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _buildMiniBadge(
+                label: "Present: $presentDays d",
+                color: Colors.greenAccent,
+                bgColor: Colors.green.withOpacity(0.14),
+              ),
+              const SizedBox(width: 8),
+              _buildMiniBadge(
+                label: "Absent: $absentDays d",
+                color: const Color(0xFFFF6B6B),
+                bgColor: const Color(0xFFEF4444).withOpacity(0.16),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            "Daily Duty Log (Red mark = Absent)",
+            style: TextStyle(color: Colors.white60, fontSize: 11),
+          ),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 220),
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: dayItems.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final item = dayItems[index];
+                final bool isPresent = item['isPresent'] == true;
+                final int mins = _parseInt(item['minutes']);
+                final String dKey = (item['dateKey'] ?? '').toString();
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isPresent
+                        ? Colors.white.withOpacity(0.04)
+                        : const Color(0xFFEF4444).withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isPresent
+                          ? Colors.white12
+                          : const Color(0xFFEF4444).withOpacity(0.75),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isPresent ? Icons.check_circle : Icons.cancel,
+                            size: 16,
+                            color: isPresent
+                                ? Colors.greenAccent
+                                : const Color(0xFFFF5252),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            dKey,
+                            style: TextStyle(
+                              color: isPresent
+                                  ? Colors.white
+                                  : const Color(0xFFFF8A80),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      isPresent
+                          ? Text(
+                              "${_formatHoursAndMinutes(mins)} ($mins mins)",
+                              style: const TextStyle(
+                                color: Colors.cyanAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            )
+                          : Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDC2626),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                "Absent",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniBadge({
+    required String label,
+    required Color color,
+    required Color bgColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.45)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSixMonthHistoryCard({
+    required List history,
+    required Map<String, dynamic>? lastClosedSummary,
+  }) {
+    final String closedMonthLabel = lastClosedSummary != null
+        ? "${lastClosedSummary['monthName'] ?? ''} ${lastClosedSummary['year'] ?? ''} (${_parseInt(lastClosedSummary['minutes'])} mins / ${_parseDouble(lastClosedSummary['hours'])} hrs)"
+            .trim()
+        : "";
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.cyanAccent.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.history, color: Colors.amberAccent, size: 20),
+              SizedBox(width: 8),
+              Text(
+                "Last 6 Months Duty Summary",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          if (closedMonthLabel.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              "Last Month Closed: $closedMonthLabel",
+              style: const TextStyle(color: Colors.white60, fontSize: 11),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (history.isEmpty)
+            const Text(
+              "No completed monthly duty records yet.",
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            )
+          else
+            Column(
+              children: history.map((entry) {
+                final String mName = (entry['monthName'] ?? 'Month').toString();
+                final int yr = _parseInt(entry['year']);
+                final int mins = _parseInt(entry['minutes']);
+                final double hrs = _parseDouble(entry['hours']);
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.04),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        yr > 0 ? "$mName $yr" : mName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        "$hrs hrs ($mins mins)",
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHostSalaryCard(BuildContext context) {
     final String currentMonth = _getCurrentMonthName();
     const int earnedStars = 1;
@@ -287,7 +856,11 @@ class DutyTimingScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const LinearGradient(
-                            colors: [Color(0xFFFFF176), Color(0xFFFFB300), Color(0xFFE65100)],
+                            colors: [
+                              Color(0xFFFFF176),
+                              Color(0xFFFFB300),
+                              Color(0xFFE65100),
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -369,41 +942,6 @@ class DutyTimingScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              GestureDetector(
-                onTap: () {
-                  _showCardSnackBar(
-                    context,
-                    "No enough balance",
-                    const Color(0xFF1E3A8A),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFFD54F), Color(0xFFFFA000)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.amber.withOpacity(0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    "Withdraw",
-                    style: TextStyle(
-                      color: Color(0xFF1A1A2E),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ],
@@ -455,60 +993,20 @@ class DutyTimingScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    "💎",
-                    style: TextStyle(fontSize: 22),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    "$userDiamonds",
-                    style: const TextStyle(
-                      color: Color(0xFFFFE082),
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                ],
+              const Text(
+                "💎",
+                style: TextStyle(fontSize: 22),
               ),
-              GestureDetector(
-                onTap: () {
-                  _showCardSnackBar(
-                    context,
-                    "Your sending agency is not verified",
-                    const Color(0xFF4A148C),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFFD54F), Color(0xFFFFA000)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.amber.withOpacity(0.35),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    "Withdraw",
-                    style: TextStyle(
-                      color: Color(0xFF1A1A2E),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+              const SizedBox(width: 8),
+              Text(
+                "$userDiamonds",
+                style: const TextStyle(
+                  color: Color(0xFFFFE082),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],

@@ -683,7 +683,8 @@ Future<void> _stopAndSaveDutyTime() async {
           userQuery.docs.isNotEmpty ? userQuery.docs.first.id : currentAuthUid;
     }
 
-    Duration spentDuration = DateTime.now().difference(_roomEntryTime!);
+    final DateTime exitTime = DateTime.now();
+    Duration spentDuration = exitTime.difference(_roomEntryTime!);
     int spentSeconds = spentDuration.inSeconds;
 
     _isTrackingTime = false;
@@ -700,18 +701,60 @@ Future<void> _stopAndSaveDutyTime() async {
 
     DocumentSnapshot snapshot = await userDocRef.get();
     int existingMinutes = 0;
+    int existingCurrentMonthMinutes = 0;
+    Map<String, int> existingDailyMap = {};
+    String storedMonthKey = "";
+
+    final String todayMonthKey =
+        "${exitTime.year}-${exitTime.month.toString().padLeft(2, '0')}";
+    final String todayDateKey =
+        "${exitTime.year}-${exitTime.month.toString().padLeft(2, '0')}-${exitTime.day.toString().padLeft(2, '0')}";
 
     if (snapshot.exists && snapshot.data() != null) {
       var data = snapshot.data() as Map<String, dynamic>;
-      existingMinutes = data['totalRoomMinutes'] ?? 0;
+      final rawTotal = data['totalRoomMinutes'];
+      existingMinutes = rawTotal is int
+          ? rawTotal
+          : int.tryParse(rawTotal?.toString() ?? '0') ?? 0;
+
+      final rawMonthMin = data['currentMonthMinutes'];
+      existingCurrentMonthMinutes = rawMonthMin is int
+          ? rawMonthMin
+          : int.tryParse(rawMonthMin?.toString() ?? '0') ?? 0;
+
+      storedMonthKey = (data['dutyCycleMonthKey'] ?? '').toString();
+
+      final rawDaily = data['dailyDutyMinutes'];
+      if (rawDaily is Map) {
+        rawDaily.forEach((k, v) {
+          final keyStr = k.toString();
+          final valInt = v is int ? v : int.tryParse(v?.toString() ?? '0') ?? 0;
+          if (keyStr.isNotEmpty && valInt > 0) {
+            existingDailyMap[keyStr] = valInt;
+          }
+        });
+      }
     }
 
     int totalMinutes = existingMinutes + minutesToAdd;
     double totalHours = totalMinutes / 60.0;
 
+    // মাস বদলে গেলে নতুন মাসের জন্য ফ্রেশ শুরু, নাহলে আগের মিনিটের সাথে যোগ
+    int updatedCurrentMonthMinutes =
+        (storedMonthKey.isNotEmpty && storedMonthKey != todayMonthKey)
+            ? minutesToAdd
+            : existingCurrentMonthMinutes + minutesToAdd;
+
+    existingDailyMap[todayDateKey] =
+        (existingDailyMap[todayDateKey] ?? 0) + minutesToAdd;
+
     await userDocRef.set({
       'totalRoomMinutes': totalMinutes,
       'totalRoomHours': double.parse(totalHours.toStringAsFixed(2)),
+      'currentMonthMinutes': updatedCurrentMonthMinutes,
+      'currentMonthHours':
+          double.parse((updatedCurrentMonthMinutes / 60.0).toStringAsFixed(2)),
+      'dailyDutyMinutes': existingDailyMap,
       'lastActiveRoom': widget.roomId,
       'lastActiveTime': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
@@ -738,7 +781,6 @@ dynamic _sanitizeForJson(dynamic value) {
   }
   return value.toString();
 }
-
 void _fetchRoomData() {
   _roomDataSnapshotSub?.cancel();
   _roomDataSnapshotSub = FirebaseFirestore.instance

@@ -622,7 +622,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
     }
   }
 
- // 📂 কার্ডে ক্লিক করলে মডালে ট্যাব (যেখানে শুধু ওনার ও মেম্বাররা Member Room ও Earning Point দেখতে পাবে)
+  // 📂 কার্ডে ক্লিক করলে মডালে ট্যাব (যেখানে শুধু ওনার ও মেম্বাররা Member Room ও Earning Point দেখতে পাবে)
   void _openTeamPanelDetailsModal(
       BuildContext context,
       String ownerDocId,
@@ -824,8 +824,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                           const Tab(
                               icon: Icon(Icons.chat), text: "Member Room"),
                           const Tab(
-                              icon: Icon(Icons.monetization_on),
-                              text: "Earning Point"),
+                              icon: Icon(Icons.access_time), text: "Host Duty"),
                         ],
                       ],
                     ),
@@ -897,10 +896,11 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
                                               mData['name'] ??
                                               'Member')
                                           .toString();
-                                      String livePicUrl = (mData['profilePic'] ??
-                                              mData['userImage'] ??
-                                              '')
-                                          .toString();
+                                      String livePicUrl =
+                                          (mData['profilePic'] ??
+                                                  mData['userImage'] ??
+                                                  '')
+                                              .toString();
                                       String liveFrameUrl =
                                           (mData['frame'] ?? '').toString();
 
@@ -1060,6 +1060,7 @@ class _TeamPanelSectionWidgetState extends State<TeamPanelSectionWidget> {
       },
     );
   }
+
   // 🖼️ প্যানেল ছবি পরিবর্তন করার ফাংশন
   Future<void> _changePanelPicture(
       String ownerDocId, Map<String, dynamic>? currentTeamPanelData) async {

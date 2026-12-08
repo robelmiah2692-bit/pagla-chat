@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:pagla_chat/event_rewards_page.dart';
 import 'package:pagla_chat/lovely_couple_page.dart';
+import 'package:pagla_chat/paglachat_offer_page.dart';
 import 'agency_list_page.dart';
 
 class BannerFeaturePage extends StatefulWidget {
@@ -13,8 +14,8 @@ class BannerFeaturePage extends StatefulWidget {
 }
 
 class _BannerFeaturePageState extends State<BannerFeaturePage> {
-  // প্রিমিয়াম ডাইনামিক কালার কম্বিনেশনের লিস্ট (প্রতিটি আইটেমে মিক্সড কালার রাখা হয়েছে)
-  final List<Map<String, dynamic>> _dynamicColorThemes = [
+  // প্রিমিয়াম ডাইনামিক কালার কম্বিনেশনের লিস্ট (প্রতিটি আইটেমে মিক্সড কালার রাখা হয়েছে)
+  final List _dynamicColorThemes = [
     {
       'name': 'Neon Cyan & Purple',
       'theme': Colors.cyanAccent,
@@ -69,9 +70,9 @@ class _BannerFeaturePageState extends State<BannerFeaturePage> {
     List<Color> bgGradient = _currentTheme['gradient'];
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
-        // ডাইনামিক গ্রেডিয়েন্ট ব্যাকগ্রাউন্ড
+        // ডাইনামিক গ্রেডিয়েন্ট ব্যাকগ্রাউন্ড
         body: Container(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -83,7 +84,7 @@ class _BannerFeaturePageState extends State<BannerFeaturePage> {
           child: NestedScrollView(
             headerSliverBuilder: (context, innerBoxIsScrolled) => [
               SliverAppBar(
-                backgroundColor: Colors.transparent, // ব্যাকগ্রাউন্ড গ্রেডিয়েন্ট দেখানোর জন্য ট্রান্সপারেন্ট
+                backgroundColor: Colors.transparent, // ব্যাকগ্রাউন্ড গ্রেডিয়েন্ট দেখানোর জন্য ট্রান্সপারেন্ট
                 elevation: 0,
                 pinned: true,
                 title: Row(
@@ -103,10 +104,12 @@ class _BannerFeaturePageState extends State<BannerFeaturePage> {
                 ),
                 iconTheme: const IconThemeData(color: Colors.white),
                 bottom: TabBar(
+                  isScrollable: true,
                   indicatorColor: themeColor,
                   labelColor: themeColor,
                   unselectedLabelColor: Colors.white60,
                   tabs: const [
+                    Tab(text: "PaglaChat Offer"),
                     Tab(text: "Agency List"),
                     Tab(text: "Lovely Couple"),
                     Tab(text: "Super Event"),
@@ -116,38 +119,14 @@ class _BannerFeaturePageState extends State<BannerFeaturePage> {
             ],
             body: TabBarView(
               children: [
+                PaglaChatOfferPage(accentColor: themeColor),
                 const AgencyListPage(),
                 const LovelyCouplePage(),
-                EventRewardsPage(userId: FirebaseAuth.instance.currentUser!.uid ?? ''),
+                EventRewardsPage(userId: FirebaseAuth.instance.currentUser?.uid ?? ''),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  // সাধারণ কন্টেন্ট উইজেট (ডাইনামিক কালার সাপোর্টেড)
-  Widget _buildSimpleContentTab(String title, String subtitle, Color accentColor) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(title, style: TextStyle(color: accentColor, fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accentColor,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              elevation: 5,
-            ),
-            onPressed: _changeDynamicColor,
-            child: const Text("Mix New Color Theme", style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
   }

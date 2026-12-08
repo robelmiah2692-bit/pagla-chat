@@ -40,7 +40,7 @@ class _RoomListPageState extends State<RoomListPage>
   final PageController _pageController = PageController();
   Timer? _timer;
   final List<String> _bannerUrls = [
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roomlistbenar.jpg",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/offerlist/baner_vip_7_days_offer.webp",
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roomlistbenar2.jpg", // এখানে দ্বিতীয় লিংক বসান
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/daimondbenar.jpg", // এখানে তৃতীয় লিংক বসান
   ];
