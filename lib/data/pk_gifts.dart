@@ -1,6 +1,7 @@
 // lib/data/pk_gifts.dart
 
 final List<Map<String, dynamic>> pkGifts = [
+   
    {
     "id": "gift_699", 
     "name": "DragonAnimation-3", 
@@ -200,8 +201,161 @@ final List<Map<String, dynamic>> pkGifts = [
   
   
   
+
+  {
+    "id": "gift_700", 
+    "name": "golden_phoenix", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/golden_phoenix.gif", 
+    "price": 700, 
+    "type": "gift"
+  },
   
-  
-  
+  {
+    "id": "gift_1168", 
+    "name": "Montage", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Montage.gif", 
+    "price":1168, 
+    "type": "gift"
+  },
+  {
+    "id": "gift_1368", 
+    "name": "proyal_car", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_car.gif", 
+    "price":1368, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1068", 
+    "name": "proyal_crown", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_crown.gif", 
+    "price":1068, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_968", 
+    "name": "Crowned_HeartAnimation", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
+    "price":968, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_968", 
+    "name": "Crowned_HeartAnimation", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
+    "price":968, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1789", 
+    "name": "Jeweled-Helicopter", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Helicopter.gif", 
+    "price":1789, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1689", 
+    "name": "Ornate_Eagle-Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Ornate_Eagle-Flight.gif", 
+    "price":1689, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1889", 
+    "name": "Jewel_Unicorn-Magic", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jewel_Unicorn-Magic.gif", 
+    "price":1889, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1589", 
+    "name": "p_golden_piano", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/p_golden_piano.gif", 
+    "price":1589, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2089", 
+    "name": "Jeweled-Royal-Charge", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Royal-Charge.gif", 
+    "price":2089, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_889", 
+    "name": "proyal_heart", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_heart.gif", 
+    "price":889, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2889", 
+    "name": "paglachat_black_panther", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_black_panther.gif", 
+    "price":2889, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2289", 
+    "name": "Phoenix_Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Phoenix_Flight.gif", 
+    "price":2289, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2489", 
+    "name": "paglachat_royal_elephant", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_royal_elephant.gif", 
+    "price":2489, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2589", 
+    "name": "Cobra_Pose_Sequence", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Cobra_Pose_Sequence.gif", 
+    "price":2589, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1653", 
+    "name": "Steampunk_Submarine", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Steampunk_Submarine.gif", 
+    "price":1653, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_2445", 
+    "name": "Animated_Gorilla", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Animated_Gorilla.gif", 
+    "price":2445, 
+    "type": "gift"
+  },
+ {
+    "id": "gift_1345", 
+    "name": "Lamp_Magic", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Lamp_Magic.gif", 
+    "price":1345, 
+    "type": "gift"
+  },
+{
+    "id": "gift_1845", 
+    "name": "paglachat_white_tiger", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_white_tiger.gif", 
+    "price":1845, 
+    "type": "gift"
+  },
+{
+    "id": "gift_1945", 
+    "name": "Golden_Dragon", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Golden_Dragon.gif", 
+    "price":1945, 
+    "type": "gift"
+  },
+{
+    "id": "gift_1948", 
+    "name": "Emperor_Eagle", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Emperor_Eagle.gif", 
+    "price":1948, 
+    "type": "gift"
+  },
   // আরও গিফট এখানে এড করুন...
 ];

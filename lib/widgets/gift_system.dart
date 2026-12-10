@@ -4,14 +4,13 @@ import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:pagla_chat/data/crown_gifts.dart';
+import 'package:pagla_chat/data/lucky_gifts.dart';
 import 'package:pagla_chat/data/romantic_gifts.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
-import 'package:pagla_chat/data/free_gifts.dart';
 import 'package:pagla_chat/data/classic_gifts.dart';
 import 'package:pagla_chat/data/luxury_gifts.dart';
 import 'package:pagla_chat/data/pk_gifts.dart';
@@ -54,14 +53,8 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
   @override
   void initState() {
     super.initState();
-    // টাইমার ও এক্সপায়ার লজিক বাদ দিয়ে শুধু ডাটা ইনিশিয়ালাইজ করা হলো
-    dynamicFreeGifts = freeGifts.map((g) {
-      return Map<String, dynamic>.from(g);
-    }).toList();
-
     _startAutoScroll(); // পেজ আসার পর অটো-স্ক্রোল শুরু হবে
   }
-
   @override
   void dispose() {
     _autoScrollTimer?.cancel(); // মেমোরি লিক ও ক্র্যাশ রোধ করতে টাইমার বন্ধ করা
@@ -246,7 +239,7 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
               labelStyle: TextStyle(fontWeight: FontWeight.bold),
               unselectedLabelColor: Colors.white38,
               tabs: [
-                Tab(text: "Free"),
+                Tab(text: "Lucky Gift"),
                 Tab(text: "Pk"),
                 Tab(text: "Luxury"),
                 Tab(text: "LucyBox"),
@@ -257,7 +250,7 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
             Expanded(
               child: TabBarView(
                 children: [
-                  _buildGrid(dynamicFreeGifts, isFreeTab: true),
+                  _buildGrid(luckyGifts),
                   _buildGrid(pkGifts),
                   _buildGrid(luxuryGifts),
                   _buildGrid(classicGifts),
@@ -651,7 +644,7 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
     );
   }
 
-  Widget _buildGrid(List gifts, {bool isFreeTab = false}) {
+  Widget _buildGrid(List gifts) {
     return GridView.builder(
       padding: const EdgeInsets.all(15),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -735,7 +728,7 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
               borderRadius: BorderRadius.circular(13),
               child: Stack(
                 children: [
-                  // 🔥 লটি ফাইল লোড হওয়ার পর মাঝখানের ফ্রেম (যেমন: ৫০% বা 0.4 প্রোগ্রেস) এ আটকানো থাকবে, যাতে ফাকা না দেখায়
+                  // 🔥 লটি ফাইল লোড হওয়ার পর মাঝখানের ফ্রেম (যেমন: ৫০% বা 0.4 প্রোগ্রেস) এ আটকানো থাকবে, যাতে ফাকা না দেখায়
                   Positioned.fill(
                     child: isJson
                         ? (isOnlineLottie
@@ -744,12 +737,12 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
                                 animate: false,
                                 fit: BoxFit.contain,
                                 addRepaintBoundary: true,
-                                // লটি লোড হওয়ার সাথে সাথে মাঝখানের ফ্রেমে সেট করে দিবে
+                                // লটি লোড হওয়ার সাথে সাথে মাঝখানের ফ্রেমে সেট করে দিবে
                                 onLoaded: (composition) {
-                                  // চাইলে composition.duration অনুযায়ী বা সরাসরি controller দিয়ে করা যায়,
-                                  // তবে নিচের সহজ উপায়টি লটিতে অটো কাজ করে:
+                                  // চাইলে composition.duration অনুযায়ী বা সরাসরি controller দিয়ে করা যায়,
+                                  // তবে নিচের সহজ উপায়টি লটিতে অটো কাজ করে:
                                 },
-                                controller: AlwaysStoppedAnimation(
+                                controller: const AlwaysStoppedAnimation(
                                     0.4), // 0.4 মানে লটির ৪০% বা মাঝামঝি পজিশন, দরকারমতো 0.3 থেকে 0.5 করতে পারেন
                               )
                             : Lottie.asset(
@@ -786,28 +779,16 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
                           ],
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (isFreeTab)
-                            const Text("FREE",
-                                style: TextStyle(
-                                    color: Colors.greenAccent,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold))
-                          else
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Text("💎", style: TextStyle(fontSize: 9)),
-                                const SizedBox(width: 2),
-                                Text("${gift["price"] ?? 0}",
-                                    style: const TextStyle(
-                                        color: Colors.amber,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold)),
-                              ],
-                            ),
+                          const Text("💎", style: TextStyle(fontSize: 9)),
+                          const SizedBox(width: 2),
+                          Text("${gift["price"] ?? 0}",
+                              style: const TextStyle(
+                                  color: Colors.amber,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -888,15 +869,15 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
       // বক্সের নিজস্ব দাম (যেমন: ১৩০০০)
       unitPrice = (rawGift['price'] ?? 0) as int;
 
-      // কিন্তু স্ক্রিনে বা রিসিভারের কাছে পাঠানোর জন্য বক্সের ভেতর থেকে রেন্ডমলি একটি গিফট বেছে নেওয়া হলো
+      // কিন্তু স্ক্রিনে বা রিসিভারের কাছে পাঠানোর জন্য বক্সের ভেতর থেকে রেন্ডমলি একটি গিফট বেছে নেওয়া হলো
       List<dynamic> boxGifts = rawGift['gifts'];
       if (boxGifts.isNotEmpty) {
         final random = Random();
         giftToSend = Map<String, dynamic>.from(
             boxGifts[random.nextInt(boxGifts.length)]);
 
-        // 🔑 অত্যন্ত গুরুত্বপূর্ণ: ভেতরের রেন্ডম গিফটের ভেতরে বক্সের আসল দাম এবং বক্সের আইডি বসিয়ে দেওয়া হলো,
-        // যাতে ব্যাকএন্ড বা হেল্পার ফাইল সেন্ডারের একাউন্ট কাটার সময় বক্সের দামটাই কাটে!
+        // 🔑 অত্যন্ত গুরুত্বপূর্ণ: ভেতরের রেন্ডম গিফটের ভেতরে বক্সের আসল দাম এবং বক্সের আইডি বসিয়ে দেওয়া হলো,
+        // যাতে ব্যাকএন্ড বা হেল্পার ফাইল সেন্ডারের একাউন্ট কাটার সময় বক্সের দামটাই কাটে!
         giftToSend['boxPrice'] = unitPrice;
         giftToSend['isBoxSend'] = true;
       } else {
@@ -908,8 +889,6 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
       giftToSend = rawGift;
     }
 
-    bool isFree = unitPrice == 0;
-
     int multiplier = 1;
     if (targetType == "All Mic") {
       multiplier = widget.currentSeats.where((s) => s != null).length;
@@ -917,20 +896,14 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
       multiplier = widget.viewerCount > 0 ? widget.viewerCount : 1;
     }
 
-    // ✅ সেন্ডারের কাছ থেকে কাটার মোট দাম (বক্স হলে অবশ্যই বক্সের দাম অনুযায়ী কাটবে)
+    // ✅ সেন্ডারের কাছ থেকে কাটার মোট দাম (বক্স হলে অবশ্যই বক্সের দাম অনুযায়ী কাটবে)
     int totalPrice = unitPrice * selectedCount * multiplier;
 
-    if (!isFree && widget.diamondBalance < totalPrice) {
+    if (widget.diamondBalance < totalPrice) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: Colors.redAccent,
           content: Text("Insufficient Diamonds! Need $totalPrice 💎",
               style: const TextStyle(color: Colors.white))));
-      return;
-    }
-
-    if (isFree && targetType != "Target") {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text("Free gifts can only be sent to a specific user!")));
       return;
     }
 
@@ -949,14 +922,6 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
 
     if (isVideoGift) {
       sendRoomVideoGift(giftToSend['videoUrl']);
-    }
-
-    if (isFree) {
-      setState(() {
-        dynamicFreeGifts.removeWhere((g) => g['id'] == giftToSend['id']);
-        selectedGift = null;
-        isRandomBoxSelected = false;
-      });
     }
 
     Navigator.pop(context);

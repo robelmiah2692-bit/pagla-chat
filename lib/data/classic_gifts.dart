@@ -610,37 +610,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 899,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_868", 
+    "name": "proyal_car", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_car.gif", 
+    "price":868, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2068", 
+    "name": "proyal_crown", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_crown.gif", 
+    "price":2068, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 4099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 10099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_4068", 
+    "name": "Crowned_HeartAnimation", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
+    "price":4068, 
+    "type": "gift"
+  },
+     {
+    "id": "gift_10089", 
+    "name": "Jeweled-Royal-Charge", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Royal-Charge.gif", 
+    "price":10089, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -684,37 +680,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_589", 
+    "name": "Ornate_Eagle-Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Ornate_Eagle-Flight.gif", 
+    "price":589, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 799,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_789", 
+    "name": "proyal_heart", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_heart.gif", 
+    "price":789, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1089", 
+    "name": "paglachat_black_panther", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_black_panther.gif", 
+    "price":1089, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2089", 
+    "name": "paglachat_royal_elephant", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_royal_elephant.gif", 
+    "price":2089, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -757,37 +749,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1845", 
+    "name": "paglachat_white_tiger", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_white_tiger.gif", 
+    "price":1845, 
+    "type": "gift"
+  },
+       {
+    "id": "gift_1053", 
+    "name": "Steampunk_Submarine", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Steampunk_Submarine.gif", 
+    "price":1053, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_5489", 
+    "name": "paglachat_royal_elephant", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_royal_elephant.gif", 
+    "price":5489, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 6099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_3089", 
+    "name": "Jeweled-Helicopter", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Helicopter.gif", 
+    "price":3089, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -831,37 +819,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 799,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_689", 
+    "name": "Ornate_Eagle-Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Ornate_Eagle-Flight.gif", 
+    "price":689, 
+    "type": "gift"
+  },
+     {
+    "id": "gift_1089", 
+    "name": "p_golden_piano", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/p_golden_piano.gif", 
+    "price":1089, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2089", 
+    "name": "proyal_heart", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_heart.gif", 
+    "price":2089, 
+    "type": "gift"
+  },
+       {
+    "id": "gift_3089", 
+    "name": "paglachat_royal_elephant", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_royal_elephant.gif", 
+    "price":3089, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -905,37 +889,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_453", 
+    "name": "Steampunk_Submarine", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Steampunk_Submarine.gif", 
+    "price":453, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1045", 
+    "name": "Lamp_Magic", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Lamp_Magic.gif", 
+    "price":1045, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2045", 
+    "name": "Golden_Dragon", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Golden_Dragon.gif", 
+    "price":2045, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_3048", 
+    "name": "Emperor_Eagle", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Emperor_Eagle.gif", 
+    "price":3048, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -968,38 +948,34 @@ List<Map<String, dynamic>> classicGifts = [
     "gifts": [
       // বক্সে কী কী গিফট থাকবে
 
+       {
+    "id": "gift_489", 
+    "name": "Cobra_Pose_Sequence", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Cobra_Pose_Sequence.gif", 
+    "price":489, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1099", 
+    "name": "golden_phoenix", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/golden_phoenix.gif", 
+    "price": 1099, 
+    "type": "gift"
+  },
+       {
+    "id": "gift_2068", 
+    "name": "Montage", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Montage.gif", 
+    "price":2068, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_3068", 
+    "name": "proyal_car", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_car.gif", 
+    "price":3068, 
+    "type": "gift"
+  },
       {
         'id': 'lx11',
         'name': 'Luxury 11',
@@ -1052,29 +1028,26 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_468", 
+    "name": "proyal_crown", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_crown.gif", 
+    "price":468, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1068", 
+    "name": "Crowned_HeartAnimation", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
+    "price":1068, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2068", 
+    "name": "Crowned_HeartAnimation", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
+    "price":2068, 
+    "type": "gift"
+  },
 
       {
         'id': 'pkgift2',
@@ -1118,37 +1091,33 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_489", 
+    "name": "Jeweled-Helicopter", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Helicopter.gif", 
+    "price":489, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1089", 
+    "name": "Ornate_Eagle-Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Ornate_Eagle-Flight.gif", 
+    "price":1089, 
+    "type": "gift"
+  },
+     {
+    "id": "gift_2089", 
+    "name": "Jewel_Unicorn-Magic", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jewel_Unicorn-Magic.gif", 
+    "price":2089, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_3089", 
+    "name": "p_golden_piano", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/p_golden_piano.gif", 
+    "price":3089, 
+    "type": "gift"
+  },
 
       {
         'id': 'pkgift4',
@@ -1191,38 +1160,34 @@ List<Map<String, dynamic>> classicGifts = [
     "gifts": [
       // বক্সে কী কী গিফট থাকবে
 
-      {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+     {
+    "id": "gift_489", 
+    "name": "Jeweled-Royal-Charge", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Jeweled-Royal-Charge.gif", 
+    "price":489, 
+    "type": "gift"
+  },
+     {
+    "id": "gift_889", 
+    "name": "proyal_heart", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/proyal_heart.gif", 
+    "price":889, 
+    "type": "gift"
+  },
+       {
+    "id": "gift_2089", 
+    "name": "paglachat_black_panther", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_black_panther.gif", 
+    "price":2089, 
+    "type": "gift"
+  },
+       {
+    "id": "gift_3089", 
+    "name": "Phoenix_Flight", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Phoenix_Flight.gif", 
+    "price":3089, 
+    "type": "gift"
+  },
 
       {
         'id': 'pkgift6',
@@ -1275,38 +1240,34 @@ List<Map<String, dynamic>> classicGifts = [
     "gifts": [
       // বক্সে কী কী গিফট থাকবে
 
+     {
+    "id": "gift_489", 
+    "name": "paglachat_royal_elephant", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_royal_elephant.gif", 
+    "price":489, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_1099", 
+    "name": "Cobra_Pose_Sequence", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Cobra_Pose_Sequence.gif", 
+    "price":1099, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_2099", 
+    "name": "Steampunk_Submarine", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Steampunk_Submarine.gif", 
+    "price":2099, 
+    "type": "gift"
+  },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
-      {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
-      },
+    "id": "gift_3099", 
+    "name": "Animated_Gorilla", 
+    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Animated_Gorilla.gif", 
+    "price":3099, 
+    "type": "gift"
+  },
 
       {
         'id': 'pkgift8',
@@ -1359,36 +1320,36 @@ List<Map<String, dynamic>> classicGifts = [
       // বক্সে কী কী গিফট থাকবে
 
       {
-        'id': 'lx_lottie_10',
-        'name': 'Lottie Gift 10',
-        'price': 499,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(7).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
+        "id": "gift_499",
+        "name": "Lamp_Magic",
+        "icon":
+            "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Lamp_Magic.gif",
+        "price": 499,
+        "type": "gift"
       },
       {
-        'id': 'lx_lottie_11',
-        'name': 'Lottie Gift 11',
-        'price': 1099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(8).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
+        "id": "gift_1099",
+        "name": "paglachat_white_tiger",
+        "icon":
+            "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/paglachat_white_tiger.gif",
+        "price": 1099,
+        "type": "gift"
       },
       {
-        'id': 'lx_lottie_12',
-        'name': 'Lottie Gift 12',
-        'price': 2099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(9).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
+        "id": "gift_1945",
+        "name": "Golden_Dragon",
+        "icon":
+            "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Golden_Dragon.gif",
+        "price": 1945,
+        "type": "gift"
       },
       {
-        'id': 'lx_lottie_13',
-        'name': 'Lottie Gift 13',
-        'price': 3099,
-        'lottieUrl':
-            'https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/refs/heads/main/imagegift/gift1%20(10).json', // সরাসরি .json ফাইলের লিংক
-        'type': 'lottie' // টাইপ অবশ্যই 'lottie' দিতে হবে
+        "id": "gift_3099",
+        "name": "Emperor_Eagle",
+        "icon":
+            "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Emperor_Eagle.gif",
+        "price": 3099,
+        "type": "gift"
       },
 
       {

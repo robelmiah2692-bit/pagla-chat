@@ -19,7 +19,7 @@ class GiftLogicHelper {
   }
   // ---------------------
 
- // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট লজিকসহ)
+  // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট লজিকসহ)
   static Future<void> processGift({
     required String senderAuthId, // লগইন করা ইউজারের লম্বা uID
     required String targetAuthId, // রিসিভারের লম্বা uID
@@ -33,13 +33,13 @@ class GiftLogicHelper {
     required String giftName,
   }) async {
     // --- FIXED BOX LOGIC ---
-    // চেক করা এটি বক্স কি না অথবা ভেতর থেকে বক্সের প্রাইস পাঠানো হয়েছে কি না
-    bool isBox = (gift.containsKey('gifts') && gift['gifts'] is List) || 
-                 (gift.containsKey('isBoxSend') && gift['isBoxSend'] == true);
+    // চেক করা এটি বক্স কি না অথবা ভেতর থেকে বক্সের প্রাইস পাঠানো হয়েছে কি না
+    bool isBox = (gift.containsKey('gifts') && gift['gifts'] is List) ||
+        (gift.containsKey('isBoxSend') && gift['isBoxSend'] == true);
 
     Map<String, dynamic> finalGiftData = gift;
-    
-    // বক্স হলে বক্সের নিজস্ব দাম (boxPrice বা মূল price) ধরবে, অন্যথায় সাধারণ গিফটের দাম
+
+    // বক্স হলে বক্সের নিজস্ব দাম (boxPrice বা মূল price) ধরবে, অন্যথায় সাধারণ গিফটের দাম
     int unitPrice = 0;
     if (gift.containsKey('boxPrice') && gift['boxPrice'] != null) {
       unitPrice = (gift['boxPrice'] ?? 0) as int;
@@ -50,26 +50,28 @@ class GiftLogicHelper {
     int effectiveUnitPrice = unitPrice;
 
     if (gift.containsKey('gifts') && gift['gifts'] is List) {
-      // যদি রিসিভ করা অবজেক্টটি সরাসরি মেইন বক্স হয়, তবে ভেতর থেকে রেন্ডম গিফট বেছে নেব
+      // যদি রিসিভ করা অবজেক্টটি সরাসরি মেইন বক্স হয়, তবে ভেতর থেকে রেন্ডম গিফট বেছে নেব
       List<dynamic> giftsInBox = gift['gifts'];
       if (giftsInBox.isNotEmpty) {
         final randomGift = pickRandomGiftFromBox(giftsInBox);
         finalGiftData = Map<String, dynamic>.from(randomGift);
-        // স্ক্রিন বা ব্যানারের জন্য ভেতরের গিফটের দাম নেব, কিন্তু সেন্ডারের ডায়মন্ড কাটার সময় unitPrice (বক্সের দাম) অপরিবর্তিত থাকবে!
+        // স্ক্রিন বা ব্যানারের জন্য ভেতরের গিফটের দাম নেব, কিন্তু সেন্ডারের ডায়মন্ড কাটার সময় unitPrice (বক্সের দাম) অপরিবর্তিত থাকবে!
         effectiveUnitPrice = (randomGift['price'] ?? 0).toInt();
-        
-        // ভেতরের ডেটাতে বক্সের প্রাইসটা যুক্ত করে দেব যাতে ব্যানার বা অন্য কোথাও মিস না হয়
+
+        // ভেতরের ডেটাতে বক্সের প্রাইসটা যুক্ত করে দেব যাতে ব্যানার বা অন্য কোথাও মিস না হয়
         finalGiftData['boxPrice'] = unitPrice;
         finalGiftData['isBoxSend'] = true;
       }
     } else if (isBox) {
-      // যদি অলরেডি ভেতর থেকে রেন্ডম গিফট পাঠানো হয়ে থাকে, তবে কার্যকর দাম হবে ভেতরের গিফটের নিজস্ব দাম
+      // যদি অলরেডি ভেতর থেকে রেন্ডম গিফট পাঠানো হয়ে থাকে, তবে কার্যকর দাম হবে ভেতরের গিফটের নিজস্ব দাম
       effectiveUnitPrice = (gift['price'] ?? 0).toInt();
     }
     // ---------------------
 
-    final int totalPrice = unitPrice * count; // 🔑 সেন্ডারের কাছ থেকে কাটার মোট দাম (সবসময় বক্সের দাম অনুযায়ী কাটবে!)
-    final int effectiveTotalPrice = effectiveUnitPrice * count; // রিসিভার বা রুমের ডায়মন্ড যোগ হওয়ার কার্যকর দাম
+    final int totalPrice =
+        unitPrice * count; // 🔑 সেন্ডারের কাছ থেকে কাটার মোট দাম (সবসময় বক্সের দাম অনুযায়ী কাটবে!)
+    final int effectiveTotalPrice =
+        effectiveUnitPrice * count; // রিসিভার বা রুমের ডায়মন্ড যোগ হওয়ার কার্যকর দাম
     final Map<String, int> split = calculateSplit(effectiveTotalPrice);
 
     // 🛠️ সেন্ডারের লেটেস্ট ব্যাজ ও লেভেল ফেচ করে নেওয়া, যাতে মেসেজে সঠিক ডেটা থাকে
@@ -77,9 +79,9 @@ class GiftLogicHelper {
         .collection('users')
         .doc(senderAuthId)
         .get();
-    
-    Map<String, dynamic> senderData = senderDocSnap.exists 
-        ? (senderDocSnap.data() as Map<String, dynamic>) 
+
+    Map<String, dynamic> senderData = senderDocSnap.exists
+        ? (senderDocSnap.data() as Map<String, dynamic>)
         : {};
 
     WriteBatch batch = FirebaseFirestore.instance.batch();
@@ -98,27 +100,41 @@ class GiftLogicHelper {
     DocumentReference roomRef =
         FirebaseFirestore.instance.collection('rooms').doc(roomId);
 
+    final bool isLucky = gift['isLuckyGift'] == true ||
+        finalGiftData['isLuckyGift'] == true ||
+        gift['tabType']?.toString().toLowerCase() == 'lucky';
+
+    final String resolvedGiftName =
+        (finalGiftData['name'] ?? gift['name'] ?? giftName).toString();
+
+    final String comboKey =
+        '${senderAuthId}_${finalGiftData['id'] ?? gift['id'] ?? resolvedGiftName}';
+
     Map<String, dynamic> giftBanner = {
       'id': finalGiftData['id'],
-      'name': finalGiftData['name'],
+      'name': resolvedGiftName,
       'image': finalGiftData['image'] ??
           finalGiftData['profilePic'] ??
           finalGiftData['icon'],
       'senderAuthId': senderAuthId,
       'senderName': senderName,
-      'senderImage': senderImage,    
-      'receiverImage': receiverImage, 
+      'senderImage': senderImage,
+      'receiverImage': receiverImage,
       'targetAuthId': targetAuthId,
       'count': count,
       'totalPrice': totalPrice, // সেন্ডারের কত কাটল (বক্সের দাম)
       'giftPrice': effectiveTotalPrice, // রেন্ডম গিফটের কার্যকর মোট মূল্য
       'timestamp': DateTime.now().millisecondsSinceEpoch,
-    // 🛠 ব্যাজ ও লেভেলের ফিল্ডগুলো এখানে যুক্ত করে দেওয়া হলো
+      'isLuckyGift': isLucky,
+      'comboKey': comboKey,
+      // 🛠 ব্যাজ ও লেভেলের ফিল্ডগুলো এখানে যুক্ত করে দেওয়া হলো
       'vip_xp': senderData['vip_xp'] ?? 0,
       'vip_expiry': senderData['vip_expiry'] ?? 0,
-      'totalActiveXp': senderData['totalActiveXp'] ?? senderData['active_xp'] ?? 0,
+      'totalActiveXp':
+          senderData['totalActiveXp'] ?? senderData['active_xp'] ?? 0,
       'totalGiftXp': senderData['totalGiftXp'] ?? senderData['gift_xp'] ?? 0,
-      'hasPremiumCard': senderData['hasPremiumCard'] ?? senderData['isPremium'] ?? false,
+      'hasPremiumCard':
+          senderData['hasPremiumCard'] ?? senderData['isPremium'] ?? false,
       'isAgent': senderData['isAgent'] ?? false,
       'isVerified': senderData['isVerified'] ?? false,
       'isOfficial': senderData['isOfficial'] ?? false,
@@ -126,7 +142,7 @@ class GiftLogicHelper {
 
     batch.update(roomRef, {
       'last_gift': giftBanner,
-      'totalDiamonds': FieldValue.increment(effectiveTotalPrice), 
+      'totalDiamonds': FieldValue.increment(effectiveTotalPrice),
     });
 
     // গ. রিসিভারের একাউন্টে ৪০% যোগ করা (রেন্ডম গিফটের দামের উপর ভিত্তি করে)
@@ -153,9 +169,10 @@ class GiftLogicHelper {
     // ট্রানজেকশন সম্পন্ন করা
     await batch.commit();
   }
+
   // ৩. সিটে থাকা ইউজারদের ফিল্টার (সংশোধিত ভার্সন)
-  static List<Map<String, dynamic>> getAllMicUsers(List<dynamic> currentSeats) {
-    List<Map<String, dynamic>> micUsers = [];
+  static List getAllMicUsers(List<dynamic> currentSeats) {
+    List micUsers = [];
 
     for (var seat in currentSeats) {
       if (seat != null &&
@@ -257,7 +274,7 @@ class GiftLogicHelper {
   // ৫. টার্গেট সিলেক্টর পপআপ (displayID ব্যবহার করে সংশোধিত)
   static void showTargetSelector({
     required BuildContext context,
-    required List<Map<String, dynamic>> micUsers,
+    required List micUsers,
     required Function(String authUID, String name) onSelected,
   }) {
     showModalBottomSheet(

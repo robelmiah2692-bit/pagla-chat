@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lottie/lottie.dart';
+import 'package:pagla_chat/combo_gift_overlay.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 class GiftOverlayHandler extends StatefulWidget {
@@ -11,6 +13,11 @@ class GiftOverlayHandler extends StatefulWidget {
   final String receiverName;
   final String senderImage;
   final String receiverImage;
+  final int giftCount;
+  final bool isLuckyGift;
+  final String comboKey;
+  final String giftName;
+  final int eventSequence;
 
   const GiftOverlayHandler({
     super.key,
@@ -21,6 +28,11 @@ class GiftOverlayHandler extends StatefulWidget {
     required this.receiverName,
     this.senderImage = '',
     this.receiverImage = '',
+    this.giftCount = 1,
+    this.isLuckyGift = false,
+    this.comboKey = '',
+    this.giftName = '',
+    this.eventSequence = 0,
   });
 
   @override
@@ -31,9 +43,23 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
   final math.Random _random = math.Random();
   int _animationType = 0;
   String _lastGiftKey = '';
+  Timer? _luckyLockTimer;
+
+  // বাইরে স্টেট রিসেট হলেও কম্বো কাউন্ট (1x -> 100x / 1000x) যাতে মাঝপথে না কাটে
+  bool _keepLuckyActive = false;
+  String _lockedLuckyKey = '';
+  String _lockedLuckyImage = '';
+  String _lockedLuckyName = '';
+  String _lockedSenderName = '';
+  String _lockedReceiverName = '';
+  String _lockedSenderImage = '';
+  String _lockedReceiverImage = '';
+  int _lockedLuckyCount = 0;
+  int _lockedLuckyToken = 0;
 
   void _syncAnimationTypeIfNeeded() {
-    final key = '${widget.currentGiftImage}_${widget.senderName}_${widget.receiverName}';
+    final key =
+        '${widget.currentGiftImage}_${widget.senderName}_${widget.receiverName}_${widget.eventSequence}';
     if (widget.isGiftAnimating && key != _lastGiftKey) {
       _lastGiftKey = key;
       _animationType = _random.nextInt(3);
@@ -42,12 +68,29 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     }
   }
 
+  void _armLuckyLockTimer(int count) {
+    _luckyLockTimer?.cancel();
+    final int totalMs = (math.max(1, count) * 800) + 4000;
+    _luckyLockTimer = Timer(Duration(milliseconds: totalMs), () {
+      if (mounted) {
+        setState(() {
+          _keepLuckyActive = false;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _luckyLockTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (!widget.isGiftAnimating || widget.currentGiftImage.isEmpty) {
-      _lastGiftKey = '';
-      return const SizedBox.shrink();
-    }
+    final size = MediaQuery.sizeOf(context);
+    final double fullHeight = size.height;
+    final double fullWidth = size.width;
 
     // ==========================================================
     // ভিডিও গিফটের থাম্বনেইল ইমেজ ফিল্টার চেক:
@@ -58,15 +101,62 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     final bool isVideoThumbnail = widget.currentGiftImage.contains('/tumbail/') ||
         lowerUrl.contains('th.') ||
         lowerUrl.contains('videogift');
-    if (isVideoThumbnail) {
+
+    final bool isLuckyComboMode =
+        widget.isLuckyGift && widget.giftCount > 5 && !isVideoThumbnail;
+
+    if (isLuckyComboMode) {
+      final bool isNewTrigger = _lockedLuckyToken != widget.eventSequence ||
+          _lockedLuckyCount != widget.giftCount ||
+          !_keepLuckyActive;
+
+      _keepLuckyActive = true;
+      _lockedLuckyKey = widget.comboKey;
+      _lockedLuckyImage = widget.currentGiftImage;
+      _lockedLuckyName = widget.giftName;
+      _lockedSenderName = widget.senderName;
+      _lockedReceiverName = widget.receiverName;
+      _lockedSenderImage = widget.senderImage;
+      _lockedReceiverImage = widget.receiverImage;
+      _lockedLuckyCount = widget.giftCount;
+      _lockedLuckyToken = widget.eventSequence;
+      _lastGiftKey = '';
+
+      if (isNewTrigger) {
+        _armLuckyLockTimer(widget.giftCount);
+      }
+    }
+
+    if (_keepLuckyActive) {
+      return IgnorePointer(
+        ignoring: true,
+        child: SizedBox(
+          width: fullWidth,
+          height: fullHeight,
+          child: LuckyComboOverlayWidget(
+            isLuckyGift: true,
+            comboKey: _lockedLuckyKey,
+            giftImage: _lockedLuckyImage,
+            giftName: _lockedLuckyName,
+            giftCount: _lockedLuckyCount,
+            senderName: _lockedSenderName,
+            receiverName: _lockedReceiverName,
+            senderImage: _lockedSenderImage,
+            receiverImage: _lockedReceiverImage,
+            triggerToken: _lockedLuckyToken,
+          ),
+        ),
+      );
+    }
+
+    if (isVideoThumbnail ||
+        widget.currentGiftImage.isEmpty ||
+        !widget.isGiftAnimating) {
+      _lastGiftKey = '';
       return const SizedBox.shrink();
     }
 
     _syncAnimationTypeIfNeeded();
-
-    final size = MediaQuery.sizeOf(context);
-    final double fullHeight = size.height;
-    final double fullWidth = size.width;
     final int animationType = _animationType;
 
     return IgnorePointer(
@@ -77,7 +167,7 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // ২. ফুল স্ক্রিন গিফট এবং নাম/ছবি
+            // ফুল স্ক্রিন গিফট এবং নাম/ছবি
             TweenAnimationBuilder<double>(
               key: ValueKey(_lastGiftKey),
               duration: const Duration(milliseconds: 1400),
