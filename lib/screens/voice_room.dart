@@ -242,6 +242,10 @@ class _VoiceRoomState extends State<VoiceRoom>
 
   StreamSubscription<DocumentSnapshot>? _pkScoreSub;
   String _activePkRivalRoomId = '';
+ String _lastProcessedGiftEventId = '';
+  Timer? _giftAnimResetTimer;
+ 
+ 
   @override
   void initState() {
     super.initState();
@@ -2422,9 +2426,9 @@ class _VoiceRoomState extends State<VoiceRoom>
                 }
               });
             }
-            // --- গিফট এবং এন্ট্রি ইফেক্টের ইনফিনাইট লুপ প্রিভেন্ট করার জন্য ফিক্সড সেফ চেক ---
+            // --- গিফট এবং এন্ট্রি ইফেক্ট: গিফটের টাইম শেষ না হওয়া পর্যন্ত সবাই দেখবে, পরে শেষ/রিমুভ হবে ---
             var lastGift = roomData['last_gift'];
-            if (lastGift != null && !isGiftAnimating) {
+            if (lastGift is Map<String, dynamic>) {
               int giftTime = 0;
               if (lastGift['timestamp'] is int) {
                 giftTime = lastGift['timestamp'];
@@ -2433,68 +2437,81 @@ class _VoiceRoomState extends State<VoiceRoom>
                     (lastGift['timestamp'] as Timestamp).millisecondsSinceEpoch;
               }
 
-              int now = DateTime.now().millisecondsSinceEpoch;
+              final String parsedSender =
+                  (lastGift['senderName'] ?? 'Someone').toString();
+              final String parsedGiftName =
+                  (lastGift['name'] ?? lastGift['giftName'] ?? 'Gift')
+                      .toString();
+              final int parsedCount = (lastGift['count'] is int)
+                  ? lastGift['count']
+                  : int.tryParse(lastGift['count']?.toString() ?? '1') ?? 1;
+              final bool parsedIsLucky =
+                  lastGift['isLuckyGift'] == true ||
+                      lastGift['tabType']?.toString().toLowerCase() == 'lucky';
 
-              // 🔥 ফিক্স ১: গিফটটি যদি ৫ সেকেন্ডের মধ্যে হয়ে থাকে কেবল তবেই দেখাবে,
-              // এবং রুম এন্টার করার সময়ের চেয়ে পুরনো হলে ভুলেও দেখাবে না (১ ঘণ্টা আগের গিফট আটকে থাকা ফিক্সড)
-              if (giftTime > 0 && (now - giftTime < 5000)) {
+              // গিফটের মোট সময় (ms): লাকি কম্বো হলে কাউন্ট অনুযায়ী, নরমাল হলে ৫ সেকেন্ড
+              final int totalGiftDurationMs = (parsedIsLucky && parsedCount > 5)
+                  ? ((parsedCount * 800) + 3000)
+                  : 5000;
+
+              final int now = DateTime.now().millisecondsSinceEpoch;
+              final int elapsedMs = giftTime > 0 ? (now - giftTime) : 0;
+
+              // গিফটের টাইম এখনো বাকি থাকলে (এবং খুব বেশি পুরনো না হলে) রুমে থাকা সবাই দেখবে
+              final bool isWithinGiftWindow = giftTime > 0 &&
+                  elapsedMs >= -5000 &&
+                  elapsedMs < totalGiftDurationMs;
+
+              final String giftEventId =
+                  '${giftTime}_${parsedSender}_${parsedGiftName}_$parsedCount';
+
+              if (isWithinGiftWindow && giftEventId != _lastProcessedGiftEventId) {
+                _lastProcessedGiftEventId = giftEventId;
+
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && !isGiftAnimating) {
-                    final int parsedCount = (lastGift['count'] is int)
-                        ? lastGift['count']
-                        : int.tryParse(lastGift['count']?.toString() ?? '1') ??
-                            1;
+                  if (!mounted) return;
 
-                    final bool parsedIsLucky =
-                        lastGift['isLuckyGift'] == true ||
-                            lastGift['tabType']?.toString().toLowerCase() ==
-                                'lucky';
+                  final String parsedComboKey = (lastGift['comboKey'] ??
+                          '${parsedSender}_$parsedGiftName')
+                      .toString();
 
-                    final String parsedGiftName =
-                        (lastGift['name'] ?? lastGift['giftName'] ?? 'Gift')
-                            .toString();
+                  setState(() {
+                    currentGiftImage =
+                        lastGift['image'] ?? lastGift['icon'] ?? '';
+                    currentSenderName = parsedSender;
+                    currentReceiverName =
+                        lastGift['target'] ?? lastGift['targetAuthId'] ?? '';
+                    currentGiftCount = parsedCount;
+                    currentSenderImage = lastGift['senderImage'] ?? '';
+                    currentReceiverImage = lastGift['receiverImage'] ?? '';
+                    currentGiftName = parsedGiftName;
+                    isCurrentGiftLucky = parsedIsLucky;
+                    currentGiftComboKey = parsedComboKey;
+                    giftEventSequence =
+                        giftTime > 0 ? giftTime : (giftEventSequence + 1);
+                    isGiftAnimating = true;
+                  });
 
-                    final String parsedSender =
-                        (lastGift['senderName'] ?? 'Someone').toString();
+                  final int remainingMs =
+                      (totalGiftDurationMs - elapsedMs).clamp(500, totalGiftDurationMs);
 
-                    final String parsedComboKey = (lastGift['comboKey'] ??
-                            '${parsedSender}_$parsedGiftName')
-                        .toString();
+                  _giftAnimResetTimer?.cancel();
+                  _giftAnimResetTimer =
+                      Timer(Duration(milliseconds: remainingMs), () {
+                    if (!mounted) return;
+                    setState(() => isGiftAnimating = false);
 
-                    setState(() {
-                      currentGiftImage =
-                          lastGift['image'] ?? lastGift['icon'] ?? '';
-                      currentSenderName = parsedSender;
-                      currentReceiverName =
-                          lastGift['target'] ?? lastGift['targetAuthId'] ?? '';
-                      currentGiftCount = parsedCount;
-                      currentSenderImage = lastGift['senderImage'] ?? '';
-                      currentReceiverImage = lastGift['receiverImage'] ?? '';
-                      currentGiftName = parsedGiftName;
-                      isCurrentGiftLucky = parsedIsLucky;
-                      currentGiftComboKey = parsedComboKey;
-                      giftEventSequence =
-                          giftEventSequence + 1; // প্রতি গিফট/আপডেটে বাড়বে
-                      isGiftAnimating = true;
-                    });
-
-                    // 🔥 ফিক্স ২: একবার অ্যানিমেশন ট্রিগার হওয়ার সাথে সাথেই ফায়ারবেস থেকে last_gift মুছে ফেলা
-                    // যাতে পেজ রিফ্রেশ হলে বা বারবার স্ট্রিম বিল্ড হলে পুরনো গিফট আর আটকে না থাকে।
+                    // গিফটের টাইম শেষ হওয়ার পর ফায়ারবেস থেকে পুরনো last_gift মুছে ফেলা
                     FirebaseFirestore.instance
                         .collection('rooms')
                         .doc(widget.roomId)
                         .update({
                       'last_gift': FieldValue.delete(),
                     }).catchError((_) {});
-
-                    Timer(const Duration(seconds: 5), () {
-                      if (mounted) setState(() => isGiftAnimating = false);
-                    });
-                  }
+                  });
                 });
               }
             }
-
             // --- এন্ট্রি ইফেক্ট লজিক (Fixed & Clean) ---
             if (roomData.containsKey('lastEntry') &&
                 roomData['lastEntry'] != null) {
@@ -4401,7 +4418,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     );
   }
 
-  Widget _buildStreamEmojiAnimations() {
+ Widget _buildStreamEmojiAnimations() {
     return StreamBuilder<DatabaseEvent>(
       stream: FirebaseDatabase.instance
           .ref('rooms/${widget.roomId}/active_emojis')
@@ -4567,6 +4584,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     );
   }
 
+
 // এই উইজেটটি আপনার আইকন বাটন তৈরি করবে
   Widget buildCircularIcon(IconData icon, Color color, VoidCallback onTap) {
     return InkWell(
@@ -4644,6 +4662,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     _roomEndedSub?.cancel(); // 👈 নতুন যুক্ত হলো
     _roomDataSnapshotSub?.cancel(); // 👈 নতুন যুক্ত হলো
     _pkInviteSub?.cancel();
+    _giftAnimResetTimer?.cancel();
     // ৫. সিটে বসে থাকলে সেটি অটোমেটিক খালি করে দেওয়া
     if (currentSeatIndex != -1) {
       // Firestore এবং Service আপডেট
@@ -7252,7 +7271,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     );
   }
 
-  Widget _buildBottomActionArea() {
+   Widget _buildBottomActionArea() {
     // সমস্ত বাটনের জন্য নির্দিষ্ট সাইজ (সমান রাখার জন্য)
     final double buttonSize = 42.0;
 
@@ -7342,7 +7361,6 @@ class _VoiceRoomState extends State<VoiceRoom>
             ),
           ),
           const SizedBox(width: 8),
-
           // ২. রুম সাউন্ড অন/অফ বাটন 🔊 (প্রথমে)
           StatefulBuilder(
             builder: (context, setButtonState) {
@@ -8262,7 +8280,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                     ScaffoldMessenger.of(context)
                       ..hideCurrentSnackBar()
                       ..showSnackBar(snackBar);
-                  }
+                  } 
 
                   // রুমের এক্সপি আপডেট (রিং গিফট হলে রুম এক্সপি ও বক্স আপডেট হবে না)
                   if (!isFree && totalAmount > 0 && !isRingGift) {
