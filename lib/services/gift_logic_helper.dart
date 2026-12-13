@@ -19,8 +19,8 @@ class GiftLogicHelper {
   }
   // ---------------------
 
-  // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট লজিকসহ)
-  static Future<void> processGift({
+  // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট ও লাকি গিফট ৭০% রিটার্ন লজিকসহ)
+  static Future<int> processGift({
     required String senderAuthId, // লগইন করা ইউজারের লম্বা uID
     required String targetAuthId, // রিসিভারের লম্বা uID
     required Map<String, dynamic> gift,
@@ -74,6 +74,15 @@ class GiftLogicHelper {
         effectiveUnitPrice * count; // রিসিভার বা রুমের ডায়মন্ড যোগ হওয়ার কার্যকর দাম
     final Map<String, int> split = calculateSplit(effectiveTotalPrice);
 
+    final bool isLucky = gift['isLuckyGift'] == true ||
+        finalGiftData['isLuckyGift'] == true ||
+        gift['tabType']?.toString().toLowerCase() == 'lucky' ||
+        finalGiftData['tabType']?.toString().toLowerCase() == 'lucky';
+
+    // লাকি গিফট ৫০০ ডায়মন্ড বা তার বেশি হলে সেন্ডার ৭০% ডায়মন্ড রিটার্ন ব্যাক পাবে
+    final int luckyReturnDiamonds =
+        (isLucky && totalPrice >= 500) ? (totalPrice * 0.70).floor() : 0;
+
     // 🛠️ সেন্ডারের লেটেস্ট ব্যাজ ও লেভেল ফেচ করে নেওয়া, যাতে মেসেজে সঠিক ডেটা থাকে
     DocumentSnapshot senderDocSnap = await FirebaseFirestore.instance
         .collection('users')
@@ -86,23 +95,22 @@ class GiftLogicHelper {
 
     WriteBatch batch = FirebaseFirestore.instance.batch();
 
-    // ক. সেন্ডারের একাউন্ট আপডেট (বক্সের আসল দাম কাটা + মোট খরচ বাড়ানো)
-    if (unitPrice > 0) {
+    // ক. সেন্ডারের একাউন্ট আপডেট (আসল দাম কাটা + লাকি গিফট ৫০০+ হলে ৭০% রিটার্ন যোগ)
+    if (unitPrice > 0 || luckyReturnDiamonds > 0) {
       DocumentReference senderRef =
           FirebaseFirestore.instance.collection('users').doc(senderAuthId);
+      final int netDiamondChange = -totalPrice + luckyReturnDiamonds;
       batch.update(senderRef, {
-        'diamonds': FieldValue.increment(-totalPrice), // ✅ এখানে ১০০% নিশ্চিত বক্সের দামই কাটবে!
+        'diamonds': FieldValue.increment(netDiamondChange),
         'totalSpent': FieldValue.increment(totalPrice),
+        if (luckyReturnDiamonds > 0)
+          'luckyReturnedDiamonds': FieldValue.increment(luckyReturnDiamonds),
       });
     }
 
     // খ. রুমের তথ্য আপডেট (লাস্ট গিফট ব্যানার এবং টোটাল ডায়মন্ড)
     DocumentReference roomRef =
         FirebaseFirestore.instance.collection('rooms').doc(roomId);
-
-    final bool isLucky = gift['isLuckyGift'] == true ||
-        finalGiftData['isLuckyGift'] == true ||
-        gift['tabType']?.toString().toLowerCase() == 'lucky';
 
     final String resolvedGiftName =
         (finalGiftData['name'] ?? gift['name'] ?? giftName).toString();
@@ -122,7 +130,8 @@ class GiftLogicHelper {
       'receiverImage': receiverImage,
       'targetAuthId': targetAuthId,
       'count': count,
-      'totalPrice': totalPrice, // সেন্ডারের কত কাটল (বক্সের দাম)
+      'totalPrice': totalPrice, // সেন্ডারের কত কাটল
+      'luckyReturnDiamonds': luckyReturnDiamonds, // লাকি গিফট রিটার্ন ব্যাক (যদি থাকে)
       'giftPrice': effectiveTotalPrice, // রেন্ডম গিফটের কার্যকর মোট মূল্য
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'isLuckyGift': isLucky,
@@ -145,7 +154,7 @@ class GiftLogicHelper {
       'totalDiamonds': FieldValue.increment(effectiveTotalPrice),
     });
 
-    // গ. রিসিভারের একাউন্টে ৪০% যোগ করা (রেন্ডম গিফটের দামের উপর ভিত্তি করে)
+    // গ. রিসিভারের একাউন্টে যোগ করা
     if (targetAuthId != 'All Room' && targetAuthId != 'All Mic') {
       DocumentReference targetRef =
           FirebaseFirestore.instance.collection('users').doc(targetAuthId);
@@ -156,7 +165,7 @@ class GiftLogicHelper {
       });
     }
 
-    // ঘ. রুম ওনারের একাউন্টে ১০% যোগ করা
+    // ঘ. রুম ওনারের একাউন্টে যোগ করা
     if (roomOwnerAuthId != null &&
         roomOwnerAuthId.isNotEmpty &&
         unitPrice > 0) {
@@ -168,6 +177,7 @@ class GiftLogicHelper {
 
     // ট্রানজেকশন সম্পন্ন করা
     await batch.commit();
+    return luckyReturnDiamonds;
   }
 
   // ৩. সিটে থাকা ইউজারদের ফিল্টার (সংশোধিত ভার্সন)

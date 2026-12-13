@@ -21,16 +21,22 @@ class PkSupporterEntry {
 }
 
 class PkInviteRequest {
+  final String inviteId;
   final String fromRoomId;
   final String fromRoomName;
   final String fromRoomAvatar;
   final int durationSeconds;
+  final int inviteTimeoutSeconds;
+  final int? expiresAtMillis;
 
   const PkInviteRequest({
+    this.inviteId = '',
     required this.fromRoomId,
     required this.fromRoomName,
     this.fromRoomAvatar = '',
     this.durationSeconds = 180,
+    this.inviteTimeoutSeconds = 120,
+    this.expiresAtMillis,
   });
 }
 
@@ -94,11 +100,12 @@ class PkBattlePositionedButton extends StatelessWidget {
   final int durationSeconds;
   final List<PkSupporterEntry> leftTopSupporters;
   final List<PkSupporterEntry> rightTopSupporters;
+  final bool canControlPk;
 
-  /// রিয়েল Match PK শুরু করতে: ম্যাচ পেলে `rivalRoomId`, `rivalName`, `rivalAvatar` রিটার্ন করুন
+  /// রিয়েল Match PK শুরু করতে: ম্যাচ পেলে `rivalRoomId`, `rivalName`, `rivalAvatar` রিটার্ন করুন
   final Future? Function(String currentRoomId)? onMatchPkRequested;
 
-  /// রিয়েল Invite PK রিকোয়েস্ট পাঠাতে সার্ভার/ডাটাবেসে কল করুন
+  /// রিয়েল Invite PK রিকোয়েস্ট পাঠাতে সার্ভার/ডাটাবেসে কল করুন
   final Future<void> Function(
     String fromRoomId,
     String targetRoomId,
@@ -111,7 +118,7 @@ class PkBattlePositionedButton extends StatelessWidget {
   /// ইনকামিং ইনভাইট Reject করলে সার্ভার/ডাটাবেসে জানান
   final Future<void> Function(PkInviteRequest invite)? onRejectInviteRequest;
 
-  /// PK শুরু হলে দুই রুমের অডিও/কথা ও মিউজিক সিঙ্ক সক্রিয় করতে
+  /// PK শুরু হলে দুই রুমের অডিও/কথা ও মিউজিক সিঙ্ক সক্রিয় করতে
   final void Function(
     String mode,
     String rivalRoomId,
@@ -135,6 +142,7 @@ class PkBattlePositionedButton extends StatelessWidget {
     this.durationSeconds = 180,
     this.leftTopSupporters = const [],
     this.rightTopSupporters = const [],
+    this.canControlPk = true,
     this.onMatchPkRequested,
     this.onSendInviteRequest,
     this.onAcceptInviteRequest,
@@ -160,6 +168,7 @@ class PkBattlePositionedButton extends StatelessWidget {
         durationSeconds: durationSeconds,
         leftTopSupporters: leftTopSupporters,
         rightTopSupporters: rightTopSupporters,
+        canControlPk: canControlPk,
         onMatchPkRequested: onMatchPkRequested,
         onSendInviteRequest: onSendInviteRequest,
         onAcceptInviteRequest: onAcceptInviteRequest,
@@ -183,6 +192,7 @@ class PkBattleFeatureHost extends StatefulWidget {
   final int durationSeconds;
   final List<PkSupporterEntry> leftTopSupporters;
   final List<PkSupporterEntry> rightTopSupporters;
+  final bool canControlPk;
   final Future? Function(String currentRoomId)? onMatchPkRequested;
   final Future<void> Function(
     String fromRoomId,
@@ -212,6 +222,7 @@ class PkBattleFeatureHost extends StatefulWidget {
     this.durationSeconds = 180,
     this.leftTopSupporters = const [],
     this.rightTopSupporters = const [],
+    this.canControlPk = true,
     this.onMatchPkRequested,
     this.onSendInviteRequest,
     this.onAcceptInviteRequest,
@@ -231,6 +242,13 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
   Timer? _countdownTimer;
   Timer? _matchSearchTimer;
   Timer? _autoCloseResultTimer;
+  Timer? _inviteCountdownTimer;
+  Timer? _inviteExpireTimer;
+  OverlayEntry? _inviteOverlayEntry;
+
+  StreamSubscription<DocumentSnapshot>? _roomPkSub;
+  StreamSubscription<DocumentSnapshot>? _battleDocSub;
+  String _lastSyncedBattleId = '';
 
   late int _remainingSeconds;
   late int _leftScore;
@@ -239,6 +257,7 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
   late String _rivalName;
   late String _rivalAvatar;
   PkInviteRequest? _incomingInvite;
+  int _inviteRemainingSeconds = 120;
   bool _hasNotifiedEnd = false;
 
   @override
@@ -251,6 +270,7 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     _rivalName = widget.rightRoomName;
     _rivalAvatar = widget.rightRoomAvatar;
     _bindController();
+    _listenToRoomActivePk();
   }
 
   @override
@@ -258,6 +278,9 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       _bindController();
+    }
+    if (oldWidget.currentRoomId != widget.currentRoomId) {
+      _listenToRoomActivePk();
     }
     if (widget.leftScore != oldWidget.leftScore ||
         widget.rightScore != oldWidget.rightScore) {
@@ -270,6 +293,104 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
         _stage == PkBattleStage.idle) {
       _rivalName = widget.rightRoomName;
     }
+  }
+
+  /// রুমের ডকুমেন্টে activePk থাকলে রুমের সব ইউজারের স্ক্রিনে PK কার্ড ও লাইভ স্কোর দেখানো
+  void _listenToRoomActivePk() {
+    _roomPkSub?.cancel();
+    _roomPkSub = null;
+
+    final String roomId = widget.currentRoomId.trim();
+    if (roomId.isEmpty) return;
+
+    _roomPkSub = FirebaseFirestore.instance
+        .collection('rooms')
+        .doc(roomId)
+        .snapshots()
+        .listen((snap) {
+      if (!mounted) return;
+      final data = snap.data() as Map<String, dynamic>?;
+      final rawActivePk = data?['activePk'];
+
+      if (rawActivePk is Map<String, dynamic>) {
+        final String rivalId =
+            (rawActivePk['rivalRoomId'] ?? '').toString().trim();
+        final String rivalName =
+            (rawActivePk['rivalRoomName'] ?? 'Rival Room').toString();
+        final String rivalAvatar =
+            (rawActivePk['rivalRoomAvatar'] ?? '').toString();
+        final int sec = (rawActivePk['durationSeconds'] is int)
+            ? rawActivePk['durationSeconds'] as int
+            : int.tryParse('${rawActivePk['durationSeconds']}') ??
+                widget.durationSeconds;
+
+        if (rivalId.isEmpty) return;
+
+        final String battleId =
+            PkFirestoreSyncService.buildBattleId(roomId, rivalId);
+
+        if (_stage != PkBattleStage.active || _lastSyncedBattleId != battleId) {
+          _lastSyncedBattleId = battleId;
+          _beginActiveBattle(
+            mode: 'room_broadcast',
+            rivalRoomId: rivalId,
+            rivalName: rivalName,
+            rivalAvatar: rivalAvatar,
+            durationSec: sec,
+            notifyStart: false,
+          );
+          _bindBattleDocStream(battleId: battleId, myRoomId: roomId);
+        }
+      } else {
+        if (_lastSyncedBattleId.isNotEmpty) {
+          _lastSyncedBattleId = '';
+          _battleDocSub?.cancel();
+          _battleDocSub = null;
+          if (_stage == PkBattleStage.active) {
+            _completeBattle();
+          }
+        }
+      }
+    });
+  }
+
+  void _bindBattleDocStream({
+    required String battleId,
+    required String myRoomId,
+  }) {
+    _battleDocSub?.cancel();
+    _battleDocSub = FirebaseFirestore.instance
+        .collection('pk_battles')
+        .doc(battleId)
+        .snapshots()
+        .listen((snap) {
+      if (!mounted) return;
+      final bData = snap.data() as Map<String, dynamic>?;
+      if (bData == null) return;
+
+      if (bData['status'] == 'ended') {
+        if (_stage == PkBattleStage.active) {
+          _completeBattle();
+        }
+        return;
+      }
+
+      final int aScore = (bData['roomAScore'] ?? 0) is int
+          ? bData['roomAScore'] as int
+          : int.tryParse('${bData['roomAScore']}') ?? 0;
+      final int bScore = (bData['roomBScore'] ?? 0) is int
+          ? bData['roomBScore'] as int
+          : int.tryParse('${bData['roomBScore']}') ?? 0;
+
+      final String docRoomA = (bData['roomAId'] ?? '').toString();
+      final int myLeft = docRoomA == myRoomId.trim() ? aScore : bScore;
+      final int rivalRight = docRoomA == myRoomId.trim() ? bScore : aScore;
+
+      setState(() {
+        _leftScore = myLeft;
+        _rightScore = rivalRight;
+      });
+    });
   }
 
   void _bindController() {
@@ -300,10 +421,7 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     };
     widget.controller?._onIncomingInvite = (invite) {
       if (!mounted) return;
-      setState(() {
-        _incomingInvite = invite;
-        _stage = PkBattleStage.invitedReceived;
-      });
+      _startIncomingInviteTimer(invite);
     };
     widget.controller?._onFinishNow = () {
       if (!mounted) return;
@@ -314,8 +432,80 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       _resetAll();
     };
   }
+  void _removeInviteOverlay() {
+    _inviteCountdownTimer?.cancel();
+    _inviteCountdownTimer = null;
+    _inviteExpireTimer?.cancel();
+    _inviteExpireTimer = null;
+    _inviteOverlayEntry?.remove();
+    _inviteOverlayEntry = null;
+  }
+
+  void _showInviteOverlay() {
+    if (!mounted || _incomingInvite == null) return;
+    _inviteOverlayEntry?.remove();
+    _inviteOverlayEntry = OverlayEntry(
+      builder: (_) => _buildIncomingInvitePopup(),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_inviteOverlayEntry!);
+  }
+
+  void _startIncomingInviteTimer(PkInviteRequest invite) {
+    _removeInviteOverlay();
+
+    int secondsLeft = invite.inviteTimeoutSeconds;
+    if (invite.expiresAtMillis != null) {
+      final int diffMs =
+          invite.expiresAtMillis! - DateTime.now().millisecondsSinceEpoch;
+      secondsLeft = (diffMs / 1000).ceil();
+    }
+
+    if (secondsLeft <= 0) {
+      _dismissAndDeleteExpiredInvite();
+      return;
+    }
+
+    setState(() {
+      _incomingInvite = invite;
+      _inviteRemainingSeconds = secondsLeft;
+      _stage = PkBattleStage.invitedReceived;
+    });
+    _showInviteOverlay();
+
+    _inviteExpireTimer = Timer(Duration(seconds: secondsLeft), () {
+      if (mounted && _stage == PkBattleStage.invitedReceived) {
+        _dismissAndDeleteExpiredInvite();
+      }
+    });
+
+    _inviteCountdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted ||
+          _stage != PkBattleStage.invitedReceived ||
+          _incomingInvite == null) {
+        timer.cancel();
+        return;
+      }
+
+      if (_inviteRemainingSeconds > 1) {
+        _inviteRemainingSeconds--;
+        _inviteOverlayEntry?.markNeedsBuild();
+      } else {
+        timer.cancel();
+        _dismissAndDeleteExpiredInvite();
+      }
+    });
+  }
+
+  void _dismissAndDeleteExpiredInvite() {
+    _removeInviteOverlay();
+    _resetAll();
+    if (widget.currentRoomId.isNotEmpty) {
+      unawaited(PkFirestoreInviteService.clearInvite(widget.currentRoomId));
+    }
+  }
 
   void _resetAll() {
+    _removeInviteOverlay();
     _countdownTimer?.cancel();
     _matchSearchTimer?.cancel();
     _autoCloseResultTimer?.cancel();
@@ -323,6 +513,7 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       _stage = PkBattleStage.idle;
       _outcome = PkBattleOutcome.none;
       _incomingInvite = null;
+      _inviteRemainingSeconds = 120;
       _remainingSeconds = widget.durationSeconds;
       _hasNotifiedEnd = false;
     });
@@ -353,7 +544,6 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       return;
     }
 
-    // ফলব্যাক ম্যাচমেকিং (আপনার রিয়েল সার্ভার কলব্যাক না দিলে ২ সেকেন্ডে কানেক্ট করবে)
     _matchSearchTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted || _stage != PkBattleStage.matching) return;
       _beginActiveBattle(
@@ -368,19 +558,22 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     });
   }
 
-  void _beginActiveBattle({
+ void _beginActiveBattle({
     required String mode,
     required String rivalRoomId,
     required String rivalName,
     required String rivalAvatar,
     required int durationSec,
+    bool notifyStart = true,
   }) {
+    _removeInviteOverlay();
     _countdownTimer?.cancel();
     _autoCloseResultTimer?.cancel();
     setState(() {
       _stage = PkBattleStage.active;
       _outcome = PkBattleOutcome.none;
       _incomingInvite = null;
+      _inviteRemainingSeconds = 120;
       _rivalRoomId = rivalRoomId;
       _rivalName = rivalName.isNotEmpty ? rivalName : 'Rival Room';
       _rivalAvatar = rivalAvatar;
@@ -390,8 +583,9 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       _hasNotifiedEnd = false;
     });
 
-    // দুই রুমের ইউজার একসাথে কথা বলতে ও মিউজিক সিঙ্ক করতে রুম হুক কল হবে
-    widget.onBattleStarted?.call(mode, _rivalRoomId, _rivalName);
+    if (notifyStart) {
+      widget.onBattleStarted?.call(mode, _rivalRoomId, _rivalName);
+    }
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
@@ -432,7 +626,6 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       widget.onBattleEnded?.call(result, _leftScore, _rightScore);
     }
 
-    // ম্যাচ শেষ হলে ৫ সেকেন্ড পর নিজে নিজে রেজাল্ট পপ-আপ বন্ধ হবে
     _autoCloseResultTimer?.cancel();
     _autoCloseResultTimer = Timer(const Duration(seconds: 5), () {
       if (mounted && _stage == PkBattleStage.ended) {
@@ -616,7 +809,6 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
                     targetName,
                   );
                 } else {
-                  // রিয়েল সার্ভার/সকেট কানেক্ট না থাকলে ডেমো ইনকামিং রিকোয়েস্ট দেখাবে
                   _beginActiveBattle(
                     mode: 'invite',
                     rivalRoomId: targetId,
@@ -643,8 +835,131 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  @override
+  Widget _buildIncomingInvitePopup() {
+    final invite = _incomingInvite;
+    if (invite == null) return const SizedBox.shrink();
+
+    return Material(
+      color: Colors.black.withOpacity(0.68),
+      child: Center(
+        child: Container(
+          width: 300,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2A0845), Color(0xFF6441A5)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.amberAccent, width: 2),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'PK BATTLE INVITE',
+                style: TextStyle(
+                  color: Colors.amberAccent,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.45),
+                  borderRadius: BorderRadius.circular(12),
+                  border:
+                      Border.all(color: Colors.amberAccent.withOpacity(0.7)),
+                ),
+                child: Text(
+                  'Expires in ${_formatTimer(_inviteRemainingSeconds)}',
+                  style: const TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '${invite.fromRoomName} (ID: ${invite.fromRoomId}) invited your room for PK!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        final req = invite;
+                        _removeInviteOverlay();
+                        _resetAll();
+                        unawaited(
+                          Future.sync(() async {
+                            await widget.onRejectInviteRequest?.call(req);
+                            if (widget.currentRoomId.isNotEmpty) {
+                              await PkFirestoreInviteService.clearInvite(
+                                widget.currentRoomId,
+                              );
+                            }
+                          }),
+                        );
+                      },
+                      child: const Text(
+                        'Reject',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.greenAccent.shade700,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        final req = invite;
+                        _removeInviteOverlay();
+                        _beginActiveBattle(
+                          mode: 'invite_accepted',
+                          rivalRoomId: req.fromRoomId,
+                          rivalName: req.fromRoomName,
+                          rivalAvatar: req.fromRoomAvatar,
+                          durationSec: req.durationSeconds,
+                        );
+                        unawaited(
+                          Future.sync(
+                              () => widget.onAcceptInviteRequest?.call(req)),
+                        );
+                      },
+                      child: const Text(
+                        'Accept',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+ @override
   void dispose() {
+    _roomPkSub?.cancel();
+    _battleDocSub?.cancel();
+    _removeInviteOverlay();
     _countdownTimer?.cancel();
     _matchSearchTimer?.cancel();
     _autoCloseResultTimer?.cancel();
@@ -656,48 +971,136 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // রুমের মূল PK বাটন (bottom: 100, right: 15 পজিশনে বসে)
+        // রুমের মূল PK বাটন (bottom: 100, right: 15 পজিশনে বসে - Unique Dark Glass 3D VS + Owner/Admin চেক)
         GestureDetector(
           onTap: () {
             if (!mounted) return;
+            if (!widget.canControlPk) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content:
+                      Text('only room woner & admin'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+              return;
+            }
             if (_stage == PkBattleStage.idle) {
               _openPkModeSheet();
             } else if (_stage == PkBattleStage.matching) {
               _resetAll();
             }
           },
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFF1744), Color(0xFF7B1FA2)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          child: Opacity(
+            opacity: widget.canControlPk ? 1.0 : 0.6,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(15),
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF1E1B3A),
+                    Color(0xFF111326),
+                    Color(0xFF090A14),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(
+                  width: 1.5,
+                  color: const Color(0xFF00E5FF).withOpacity(0.75),
+                ),
+                boxShadow: [
+                  // ডার্ক ৩ডি বেস ডেপথ
+                  const BoxShadow(
+                    color: Color(0xFF05060E),
+                    offset: Offset(0, 4),
+                    blurRadius: 0,
+                  ),
+                  // সূক্ষ্ম সায়ান ও ভায়োলেট নিওন গ্লো
+                  BoxShadow(
+                    color: const Color(0xFF7C4DFF).withOpacity(0.35),
+                    offset: const Offset(0, 5),
+                    blurRadius: 12,
+                    spreadRadius: 0.5,
+                  ),
+                ],
               ),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.amberAccent, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.amberAccent.withOpacity(0.45),
-                  blurRadius: 8,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: Center(
-              child: Text(
-                _stage == PkBattleStage.active ? '${_remainingSeconds}s' : 'PK',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // ভেতরের সূক্ষ্ম গ্লাস রিম
+                  Container(
+                    margin: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12.5),
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.white.withOpacity(0.10),
+                          Colors.transparent,
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                  ),
+                  // উপরের স্লিক গ্লাস শাইন লাইন
+                  Positioned(
+                    top: 4,
+                    left: 9,
+                    right: 9,
+                    child: Container(
+                      height: 6,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: Colors.white.withOpacity(0.18),
+                      ),
+                    ),
+                  ),
+                  // VS অথবা একটিভ টাইমার টেক্সট (সেকেন্ডের সাইজ কমানো হয়েছে যাতে না কাটে)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [
+                          Color(0xFF84FFFF),
+                          Color(0xFFFFFFFF),
+                          Color(0xFFB388FF),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ).createShader(bounds),
+                      child: Text(
+                        _stage == PkBattleStage.active
+                            ? '${_remainingSeconds}s'
+                            : 'VS',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: _stage == PkBattleStage.active ? 11.2 : 14,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing:
+                              _stage == PkBattleStage.active ? 0 : 1.2,
+                          shadows: const [
+                            Shadow(
+                              color: Color(0xFF00E5FF),
+                              offset: Offset(0, 0),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-
         // Matching অবস্থায় ব্যাজ/ইন্ডিকেটর
         if (_stage == PkBattleStage.matching)
           Positioned(
@@ -747,88 +1150,6 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     );
   }
 
-  Widget _buildIncomingInvitePopup() {
-    final invite = _incomingInvite!;
-    return Container(
-      color: Colors.black.withOpacity(0.68),
-      alignment: Alignment.center,
-      child: Container(
-        width: 300,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF2A0845), Color(0xFF6441A5)],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.amberAccent, width: 2),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'PK BATTLE INVITE',
-              style: TextStyle(
-                color: Colors.amberAccent,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${invite.fromRoomName} (ID: ${invite.fromRoomId}) invited your room for PK!',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () async {
-                      await widget.onRejectInviteRequest?.call(invite);
-                      _resetAll();
-                    },
-                    child: const Text(
-                      'Reject',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.greenAccent.shade700,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () async {
-                      await widget.onAcceptInviteRequest?.call(invite);
-                      _beginActiveBattle(
-                        mode: 'invite_accepted',
-                        rivalRoomId: invite.fromRoomId,
-                        rivalName: invite.fromRoomName,
-                        rivalAvatar: invite.fromRoomAvatar,
-                        durationSec: invite.durationSeconds,
-                      );
-                    },
-                    child: const Text(
-                      'Accept',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   String _formatPkScore(int score) {
     if (score >= 1000000) {
       final double mVal = score / 1000000;
@@ -853,9 +1174,9 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
       ignoring: true,
       child: Stack(
         children: [
-          // সিটের মাঝখানে VS ব্যাজ
+          // সিটের মাঝখানে VS ব্যাজ (আরও নিচে নামানো হয়েছে)
           Positioned(
-            top: MediaQuery.paddingOf(context).top + 112,
+            top: MediaQuery.paddingOf(context).top + 265,
             left: 0,
             right: 0,
             child: Center(
@@ -882,9 +1203,9 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
             ),
           ),
 
-          // লেফট-রাইট হাফ-স্ক্রিন PK স্কোর কার্ড ও টাইমার
+          // লেফট-রাইট হাফ-স্ক্রিন PK স্কোর কার্ড ও টাইমার (আরও নিচে নামানো হয়েছে)
           Positioned(
-            top: MediaQuery.paddingOf(context).top + 150,
+            top: MediaQuery.paddingOf(context).top + 308,
             left: 8,
             right: 8,
             child: Column(
@@ -1186,88 +1507,425 @@ class _PkBattleFeatureHostState extends State<PkBattleFeatureHost> {
     );
   }
 }
+
 class PkFirestoreInviteService {
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static String _lastShownInviteId = '';
+  static const int defaultInviteTimeoutSeconds = 120; // ২ মিনিট
 
-  /// যে রুমে ইনভাইট পাঠাবেন, সেই রুমের ডকুমেন্টে ইনভাইট লিখে দেবে
+  /// রুম ID দিয়ে Firestore থেকে রুমের নাম ও প্রোফাইল পিক আনা
+  static Future fetchRoomInfo(String roomId) async {
+    final String cleanId = roomId.trim();
+    if (cleanId.isEmpty) {
+      return {'name': '', 'avatar': ''};
+    }
+
+    try {
+      final snap = await _db.collection('rooms').doc(cleanId).get();
+      final data = snap.data();
+      if (data == null) {
+        return {'name': 'Room $cleanId', 'avatar': ''};
+      }
+
+      final String name = (data['roomName'] ??
+              data['name'] ??
+              data['title'] ??
+              data['room_name'] ??
+              '')
+          .toString()
+          .trim();
+
+      final String avatar = (data['roomProfileImage'] ??
+              data['roomAvatar'] ??
+              data['avatar'] ??
+              data['photoUrl'] ??
+              data['image'] ??
+              data['room_image'] ??
+              '')
+          .toString()
+          .trim();
+
+      return {
+        'name': name.isNotEmpty ? name : 'Room $cleanId',
+        'avatar': avatar,
+      };
+    } catch (e) {
+      debugPrint('ক FETCH_ROOM_INFO_ERR ($cleanId) -> $e');
+      return {'name': 'Room $cleanId', 'avatar': ''};
+    }
+  }
+
   static Future<void> sendInvite({
     required String fromRoomId,
     required String fromRoomName,
     String fromRoomAvatar = '',
     required String targetRoomId,
     int durationSeconds = 180,
+    int inviteTimeoutSeconds = defaultInviteTimeoutSeconds,
   }) async {
-    if (targetRoomId.trim().isEmpty) return;
+    final String cleanTargetId = targetRoomId.trim();
+    if (cleanTargetId.isEmpty) return;
 
-    await _db.collection('rooms').doc(targetRoomId.trim()).set({
+    final targetInfo = await fetchRoomInfo(cleanTargetId);
+    final String resolvedTargetName = (targetInfo['name'] ?? '').isNotEmpty
+        ? targetInfo['name']!
+        : 'Room $cleanTargetId';
+    final String resolvedTargetAvatar = targetInfo['avatar'] ?? '';
+
+    final int nowMillis = DateTime.now().millisecondsSinceEpoch;
+    final int expiresAtMillis = nowMillis + (inviteTimeoutSeconds * 1000);
+    final String inviteId = '${fromRoomId}_$nowMillis';
+
+    await _db.collection('rooms').doc(cleanTargetId).set({
       'pkInvite': {
-        'status': 'pending', // pending | accepted | rejected
+        'inviteId': inviteId,
+        'status': 'pending',
         'fromRoomId': fromRoomId,
-        'fromRoomName': fromRoomName.isNotEmpty ? fromRoomName : 'Room $fromRoomId',
+        'fromRoomName':
+            fromRoomName.isNotEmpty ? fromRoomName : 'Room $fromRoomId',
         'fromRoomAvatar': fromRoomAvatar,
-        'targetRoomId': targetRoomId.trim(),
+        'targetRoomId': cleanTargetId,
+        'targetRoomName': resolvedTargetName,
+        'targetRoomAvatar': resolvedTargetAvatar,
         'durationSeconds': durationSeconds,
+        'inviteTimeoutSeconds': inviteTimeoutSeconds,
+        'createdAtMillis': nowMillis,
+        'expiresAtMillis': expiresAtMillis,
         'timestamp': FieldValue.serverTimestamp(),
       },
     }, SetOptions(merge: true));
   }
 
-  /// টার্গেট রুমে ইনকামিং ইনভাইট শোনার লিসেনার
+  static Future<void> clearInvite(String roomId) async {
+    if (roomId.trim().isEmpty) return;
+    await _db.collection('rooms').doc(roomId.trim()).set({
+      'pkInvite': FieldValue.delete(),
+    }, SetOptions(merge: true));
+  }
+
   static StreamSubscription<DocumentSnapshot> listenForInvite({
     required String currentRoomId,
     required PkBattleController controller,
-    String? lastHandledInviteKey,
-    void Function(String key)? onInviteShown,
   }) {
+    if (currentRoomId.trim().isEmpty) {
+      return const Stream<DocumentSnapshot>.empty().listen((_) {});
+    }
+
     return _db
         .collection('rooms')
-        .doc(currentRoomId)
+        .doc(currentRoomId.trim())
         .snapshots()
         .listen((snap) {
-      final data = snap.data();
-      if (data == null || data['pkInvite'] is! Map<String, dynamic>) return;
+      final rawData = snap.data();
+      if (rawData is! Map<String, dynamic>) return;
 
-      final inviteMap = Map<String, dynamic>.from(data['pkInvite']);
-      if (inviteMap['status'] != 'pending') return;
+      final rawInvite = rawData['pkInvite'];
+      if (rawInvite is! Map) return;
+
+      final inviteMap = Map<String, dynamic>.from(rawInvite);
+      final String status = (inviteMap['status'] ?? '').toString();
+      if (status != 'pending') return;
+
+      final int nowMillis = DateTime.now().millisecondsSinceEpoch;
+      final int timeoutSec = (inviteMap['inviteTimeoutSeconds'] ??
+              defaultInviteTimeoutSeconds) is int
+          ? inviteMap['inviteTimeoutSeconds'] as int
+          : int.tryParse('${inviteMap['inviteTimeoutSeconds']}') ??
+              defaultInviteTimeoutSeconds;
+
+      int? expiresAtMillis = inviteMap['expiresAtMillis'] is int
+          ? inviteMap['expiresAtMillis'] as int
+          : int.tryParse('${inviteMap['expiresAtMillis'] ?? ''}');
+
+      if (expiresAtMillis == null) {
+        final int? createdAtMillis = inviteMap['createdAtMillis'] is int
+            ? inviteMap['createdAtMillis'] as int
+            : int.tryParse('${inviteMap['createdAtMillis'] ?? ''}');
+        if (createdAtMillis != null) {
+          expiresAtMillis = createdAtMillis + (timeoutSec * 1000);
+        }
+      }
+
+      if (expiresAtMillis == null || nowMillis >= expiresAtMillis) {
+        unawaited(clearInvite(currentRoomId));
+        return;
+      }
 
       final String fromRoomId = (inviteMap['fromRoomId'] ?? '').toString();
+      final String inviteId =
+          (inviteMap['inviteId'] ?? '${fromRoomId}_$expiresAtMillis')
+              .toString();
+
+      if (inviteId.isEmpty || inviteId == _lastShownInviteId) return;
+      _lastShownInviteId = inviteId;
+
       final String fromRoomName =
           (inviteMap['fromRoomName'] ?? 'Room $fromRoomId').toString();
       final String fromRoomAvatar =
           (inviteMap['fromRoomAvatar'] ?? '').toString();
-      final int durationSeconds =
-          (inviteMap['durationSeconds'] ?? 180) is int
-              ? inviteMap['durationSeconds'] as int
-              : int.tryParse('${inviteMap['durationSeconds']}') ?? 180;
+      final int durationSeconds = (inviteMap['durationSeconds'] ?? 180) is int
+          ? inviteMap['durationSeconds'] as int
+          : int.tryParse('${inviteMap['durationSeconds']}') ?? 180;
 
-      final String inviteKey =
-          '${fromRoomId}_${inviteMap['timestamp']?.toString() ?? ''}';
-      if (lastHandledInviteKey != null && lastHandledInviteKey == inviteKey) {
-        return;
-      }
-
-      onInviteShown?.call(inviteKey);
       controller.showIncomingInvite(
         PkInviteRequest(
+          inviteId: inviteId,
           fromRoomId: fromRoomId,
           fromRoomName: fromRoomName,
           fromRoomAvatar: fromRoomAvatar,
           durationSeconds: durationSeconds,
+          inviteTimeoutSeconds: timeoutSec,
+          expiresAtMillis: expiresAtMillis,
         ),
       );
     });
   }
 
-  /// Accept বা Reject করলে স্ট্যাটাস আপডেট করা
+  /// সেন্ডার রুমে (Room A): টার্গেট রুমে (Room B) পাঠানো ইনভাইট 'accepted' হলে PK শুরু করা
+  static StreamSubscription<DocumentSnapshot> listenForInviteAccepted({
+    required String targetRoomId,
+    required String rivalRoomName,
+    String rivalRoomAvatar = '',
+    required int durationSeconds,
+    required PkBattleController controller,
+    void Function()? onAccepted,
+  }) {
+    if (targetRoomId.trim().isEmpty) {
+      return const Stream<DocumentSnapshot>.empty().listen((_) {});
+    }
+
+    bool triggered = false;
+    final String cleanTargetId = targetRoomId.trim();
+
+    return _db
+        .collection('rooms')
+        .doc(cleanTargetId)
+        .snapshots()
+        .listen((snap) async {
+      if (triggered) return;
+
+      final rawData = snap.data();
+      if (rawData is! Map<String, dynamic>) return;
+
+      final rawInvite = rawData['pkInvite'];
+      if (rawInvite is! Map) return;
+
+      final inviteMap = Map<String, dynamic>.from(rawInvite);
+      final String status = (inviteMap['status'] ?? '').toString();
+
+      if (status == 'accepted') {
+        triggered = true;
+        onAccepted?.call();
+
+        String finalName =
+            (inviteMap['targetRoomName'] ?? rivalRoomName).toString().trim();
+        String finalAvatar = (inviteMap['targetRoomAvatar'] ?? rivalRoomAvatar)
+            .toString()
+            .trim();
+
+        if (finalName.isEmpty || finalAvatar.isEmpty) {
+          final fetched = await fetchRoomInfo(cleanTargetId);
+          if (finalName.isEmpty && (fetched['name'] ?? '').isNotEmpty) {
+            finalName = fetched['name']!;
+          }
+          if (finalAvatar.isEmpty && (fetched['avatar'] ?? '').isNotEmpty) {
+            finalAvatar = fetched['avatar']!;
+          }
+        }
+
+        if (finalName.isEmpty) {
+          finalName = 'Room $cleanTargetId';
+        }
+
+        controller.startBattle(
+          rivalRoomId: cleanTargetId,
+          rivalName: finalName,
+          rivalAvatar: finalAvatar,
+          durationSeconds: durationSeconds,
+        );
+
+        // দুই রুমে ম্যাচ শুরু হয়ে গেলে পুরোনো ইনভাইট ডাটা পরিষ্কার করে দেওয়া
+        await clearInvite(cleanTargetId);
+      } else if (status == 'rejected') {
+        triggered = true;
+        onAccepted?.call();
+        await clearInvite(cleanTargetId);
+      }
+    });
+  }
+
   static Future<void> updateInviteStatus({
     required String roomId,
-    required String status, // 'accepted' বা 'rejected'
+    required String status,
   }) async {
     if (roomId.trim().isEmpty) return;
     await _db.collection('rooms').doc(roomId.trim()).set({
       'pkInvite': {
         'status': status,
+        'respondedAtMillis': DateTime.now().millisecondsSinceEpoch,
       },
     }, SetOptions(merge: true));
+  }
+}
+
+class PkFirestoreSyncService {
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  /// যেকোনো দুই রুমের জন্য একই battleId তৈরি করবে (ক্রম নির্বিশেষে)
+  static String buildBattleId(String roomA, String roomB) {
+    final List<String> sorted = [roomA.trim(), roomB.trim()]..sort();
+    return '${sorted[0]}__${sorted[1]}';
+  }
+
+  /// রুমের ডকুমেন্টে লাইভ PK তথ্য সেভ/মুছে ফেলা
+  static Future<void> setRoomPkState({
+    required String roomId,
+    required bool isActive,
+    String rivalRoomId = '',
+    String rivalRoomName = '',
+    String rivalRoomAvatar = '',
+    int durationSeconds = 180,
+  }) async {
+    if (roomId.trim().isEmpty) return;
+
+    final String cleanRoomId = roomId.trim();
+    final String cleanRivalId = rivalRoomId.trim();
+
+    await _db.collection('rooms').doc(cleanRoomId).set({
+      'isPKActive': isActive,
+      'activePk': isActive
+          ? {
+              'battleId': buildBattleId(cleanRoomId, cleanRivalId),
+              'rivalRoomId': cleanRivalId,
+              'rivalRoomName': rivalRoomName,
+              'rivalRoomAvatar': rivalRoomAvatar,
+              'durationSeconds': durationSeconds,
+              'updatedAt': FieldValue.serverTimestamp(),
+            }
+          : FieldValue.delete(),
+    }, SetOptions(merge: true));
+  }
+
+  /// নতুন PK শুরু হলে পুরোনো স্কোর মুছে একদম 0 থেকে battle ডকুমেন্ট তৈরি করবে
+  static Future<void> initBattleDoc({
+    required String myRoomId,
+    required String rivalRoomId,
+    required int durationSeconds,
+  }) async {
+    if (myRoomId.trim().isEmpty || rivalRoomId.trim().isEmpty) return;
+
+    final String battleId = buildBattleId(myRoomId, rivalRoomId);
+    final docRef = _db.collection('pk_battles').doc(battleId);
+
+    await docRef.set({
+      'battleId': battleId,
+      'roomAId': myRoomId.trim(),
+      'roomBId': rivalRoomId.trim(),
+      'roomAScore': 0,
+      'roomBScore': 0,
+      'status': 'active',
+      'durationSeconds': durationSeconds,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// PK শেষ হলে স্কোর রিসেট করে ম্যাচ ক্লোজ করা
+  static Future<void> finishAndResetBattle({
+    required String myRoomId,
+    required String rivalRoomId,
+  }) async {
+    if (myRoomId.trim().isEmpty || rivalRoomId.trim().isEmpty) return;
+
+    final String battleId = buildBattleId(myRoomId, rivalRoomId);
+    final docRef = _db.collection('pk_battles').doc(battleId);
+
+    await docRef.set({
+      'roomAScore': 0,
+      'roomBScore': 0,
+      'status': 'ended',
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// যে রুমে গিফট হবে, সেই রুমের স্কোর Firestore-এ লাইভ বাড়ানো (শুধু active ম্যাচে)
+  static Future<void> addScoreToBattle({
+    required String myRoomId,
+    required String rivalRoomId,
+    required String giftRoomId,
+    required int points,
+  }) async {
+    if (points <= 0 || myRoomId.trim().isEmpty || rivalRoomId.trim().isEmpty) {
+      return;
+    }
+
+    final String battleId = buildBattleId(myRoomId, rivalRoomId);
+    final docRef = _db.collection('pk_battles').doc(battleId);
+
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(docRef);
+      final data = snap.data() ?? {};
+
+      if (snap.exists && data['status'] == 'ended') {
+        return;
+      }
+
+      final String docRoomA = (data['roomAId'] ?? myRoomId.trim()).toString();
+      final bool giftBelongsToRoomA = giftRoomId.trim() == docRoomA;
+
+      tx.set(
+        docRef,
+        {
+          'battleId': battleId,
+          'roomAId': docRoomA,
+          'roomBId': (data['roomBId'] ?? rivalRoomId.trim()).toString(),
+          if (giftBelongsToRoomA) 'roomAScore': FieldValue.increment(points),
+          if (!giftBelongsToRoomA) 'roomBScore': FieldValue.increment(points),
+          'status': 'active',
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    });
+  }
+
+  /// দুই রুমে লাইভ স্কোর শোনার লিসেনার (নিজের রুম সবসময় Left, প্রতিপক্ষ Right)
+  static StreamSubscription<DocumentSnapshot> listenLiveScores({
+    required String myRoomId,
+    required String rivalRoomId,
+    required void Function(int leftScore, int rightScore) onScoresChanged,
+  }) {
+    if (myRoomId.trim().isEmpty || rivalRoomId.trim().isEmpty) {
+      return const Stream<DocumentSnapshot>.empty().listen((_) {});
+    }
+
+    final String battleId = buildBattleId(myRoomId, rivalRoomId);
+
+    return _db
+        .collection('pk_battles')
+        .doc(battleId)
+        .snapshots()
+        .listen((snap) {
+      final data = snap.data() as Map<String, dynamic>?;
+      if (data == null) return;
+
+      // ম্যাচ শেষ হয়ে গেলে স্কোর 0 করে উইনিং পপ-আপের রেজাল্ট মুছবে না
+      if (data['status'] == 'ended') {
+        return;
+      }
+
+      final int aScore = (data['roomAScore'] ?? 0) is int
+          ? data['roomAScore'] as int
+          : int.tryParse('${data['roomAScore']}') ?? 0;
+      final int bScore = (data['roomBScore'] ?? 0) is int
+          ? data['roomBScore'] as int
+          : int.tryParse('${data['roomBScore']}') ?? 0;
+
+      final String docRoomA = (data['roomAId'] ?? '').toString();
+      if (docRoomA == myRoomId.trim()) {
+        onScoresChanged(aScore, bScore);
+      } else {
+        onScoresChanged(bScore, aScore);
+      }
+    });
   }
 }

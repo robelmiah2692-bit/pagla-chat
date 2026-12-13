@@ -446,11 +446,9 @@ class _LuckyComboOverlayWidgetState extends State<LuckyComboOverlayWidget> {
     super.dispose();
   }
 
-  @override
+ @override
   Widget build(BuildContext context) {
-    if (_activeItems.isEmpty &&
-        _flyingGifts.isEmpty &&
-        _topHundredBanner == null) {
+    if (_activeItems.isEmpty && _flyingGifts.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -536,82 +534,6 @@ class _LuckyComboOverlayWidgetState extends State<LuckyComboOverlayWidget> {
                 ),
               );
             }),
-            if (_topHundredBanner != null)
-              Positioned(
-                top: size.height * 0.13,
-                left: 10,
-                right: 14,
-                child: RepaintBoundary(
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFFFD54F), Color(0xFFFF6D00)],
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.white, width: 1.2),
-                        ),
-                        child: const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '100',
-                              style: TextStyle(
-                                color: Color(0xFF7B1FA2),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                height: 1.0,
-                              ),
-                            ),
-                            Text(
-                              'TIMES',
-                              style: TextStyle(
-                                color: Color(0xFF7B1FA2),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 9,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                const Color(0xFF6A1B9A).withOpacity(0.92),
-                                const Color(0xFFAD1457).withOpacity(0.88),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: Colors.amberAccent.withOpacity(0.75),
-                              width: 1,
-                            ),
-                          ),
-                          child: Text(
-                            '${_topHundredBanner!.senderName} sends Lucky gift get ${_topHundredBanner!.batchTimes} times returns ${_topHundredBanner!.returnCoins} coins',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             if (_activeItems.isNotEmpty)
               Positioned(
                 left: 8,
@@ -627,7 +549,6 @@ class _LuckyComboOverlayWidgetState extends State<LuckyComboOverlayWidget> {
       ),
     );
   }
-
  Widget _buildComboStrip(LuckyComboItem item) {
   final bool isLottie = item.giftImage.toLowerCase().endsWith('.json');
   const String bannerAsset = 'assets/images/giftcuntb.webp';

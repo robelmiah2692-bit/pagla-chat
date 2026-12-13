@@ -37,15 +37,7 @@ final List luckyGifts = [
    "isLuckyGift": true,
     "tabType": "lucky",
   },
- {
-    "id": "gift_968", 
-    "name": "Crowned_HeartAnimation", 
-    "icon": "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/mygiftnew/Crowned_HeartAnimation.gif", 
-    "price":968, 
-    "type": "gift",
-   "isLuckyGift": true,
-    "tabType": "lucky",
-  },
+ 
  {
     "id": "gift_968", 
     "name": "Crowned_HeartAnimation", 

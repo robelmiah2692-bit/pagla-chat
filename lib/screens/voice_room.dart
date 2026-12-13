@@ -236,9 +236,12 @@ class _VoiceRoomState extends State<VoiceRoom>
   int giftEventSequence = 0;
 
   final PkBattleController _pkController = PkBattleController();
- StreamSubscription<DocumentSnapshot>? _pkInviteSub;
-  String _lastPkInviteKey = '';
- 
+  StreamSubscription<DocumentSnapshot>? _pkInviteSub;
+
+  StreamSubscription<DocumentSnapshot>? _pkSentInviteSub;
+
+  StreamSubscription<DocumentSnapshot>? _pkScoreSub;
+  String _activePkRivalRoomId = '';
   @override
   void initState() {
     super.initState();
@@ -252,11 +255,9 @@ class _VoiceRoomState extends State<VoiceRoom>
       RoomManager().forceExitOldRoom();
     }
     _pkInviteSub = PkFirestoreInviteService.listenForInvite(
-  currentRoomId: widget.roomId,
-  controller: _pkController,
-  lastHandledInviteKey: _lastPkInviteKey,
-  onInviteShown: (key) => _lastPkInviteKey = key,
-  );
+      currentRoomId: widget.roomId,
+      controller: _pkController,
+    );
     final String currentRoomIdForCleanup = widget.roomId;
 
     // ২. ক্লিনআপ লজিক সেট করা
@@ -2389,6 +2390,14 @@ class _VoiceRoomState extends State<VoiceRoom>
 
             var roomData = snapshot.data!.data() as Map<String, dynamic>;
             String? wallpaperUrl = roomData['currentWallpaper'];
+// রুমের মালিক ও এডমিন যাচাই (roomData থেকে লাইভ, ফলব্যাক হিসেবে আগের ভেরিয়েবল)
+            final String roomOwnerId =
+                (roomData['ownerId'] ?? ownerId ?? '').toString();
+            final List<dynamic> rawAdmins = roomData['adminList'] is List
+                ? roomData['adminList'] as List<dynamic>
+                : adminList;
+            final bool canControlPk = (roomOwnerId == myuID.toString()) ||
+                rawAdmins.map((e) => e.toString()).contains(myuID.toString());
 
             bool newIsPKActive = roomData['isPKActive'] ?? false;
             Map<String, dynamic>? newPKData = roomData['pkData'];
@@ -2485,6 +2494,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                 });
               }
             }
+
             // --- এন্ট্রি ইফেক্ট লজিক (Fixed & Clean) ---
             if (roomData.containsKey('lastEntry') &&
                 roomData['lastEntry'] != null) {
@@ -2579,7 +2589,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                     children: [
                       const SizedBox(
                         height:
-                            5, // নেভিগেশন বার তার সঠিক ও নিরাপদ স্থানে থাকবে
+                            1, // নেভিগেশন বার তার সঠিক ও নিরাপদ স্থানে থাকবে
                       ),
                       _buildTopNavBar(),
 
@@ -2904,6 +2914,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                   leftRoomAvatar: roomProfileImage,
                   leftScore: 0,
                   rightScore: 0,
+                  canControlPk: canControlPk,
                   onSendInviteRequest:
                       (fromRoomId, targetRoomId, targetRoomName) async {
                     await PkFirestoreInviteService.sendInvite(
@@ -2911,6 +2922,21 @@ class _VoiceRoomState extends State<VoiceRoom>
                       fromRoomName: roomName,
                       fromRoomAvatar: roomProfileImage,
                       targetRoomId: targetRoomId,
+                    );
+
+                    _pkSentInviteSub?.cancel();
+                    _pkSentInviteSub =
+                        PkFirestoreInviteService.listenForInviteAccepted(
+                      targetRoomId: targetRoomId,
+                      rivalRoomName: targetRoomName.isNotEmpty
+                          ? targetRoomName
+                          : 'Room $targetRoomId',
+                      durationSeconds: 180,
+                      controller: _pkController,
+                      onAccepted: () {
+                        _pkSentInviteSub?.cancel();
+                        _pkSentInviteSub = null;
+                      },
                     );
                   },
                   onAcceptInviteRequest: (invite) async {
@@ -2926,14 +2952,222 @@ class _VoiceRoomState extends State<VoiceRoom>
                     );
                   },
                   onBattleStarted: (mode, rivalRoomId, rivalRoomName) {
-                    // PK শুরু হলে প্রয়োজনীয় সিঙ্ক লজিক
+                    final String cleanRivalId = rivalRoomId.trim();
+                    _activePkRivalRoomId = cleanRivalId;
+                    _pkController.updateScores(leftScore: 0, rightScore: 0);
+
+                    debugPrint(
+                      'ক BATTLE_STARTED -> mode=$mode, myRoom=${widget.roomId}, rival=$_activePkRivalRoomId, rivalName=$rivalRoomName',
+                    );
+
+                    if (cleanRivalId.isEmpty) return;
+
+                    _pkScoreSub?.cancel();
+
+                    unawaited(() async {
+                      await PkFirestoreSyncService.initBattleDoc(
+                        myRoomId: widget.roomId,
+                        rivalRoomId: cleanRivalId,
+                        durationSeconds: 180,
+                      );
+
+                      // নিজের রুম ও প্রতিপক্ষ রুম—উভয় রুমের সবাইকে জানানো
+                      await PkFirestoreSyncService.setRoomPkState(
+                        roomId: widget.roomId,
+                        isActive: true,
+                        rivalRoomId: cleanRivalId,
+                        rivalRoomName: rivalRoomName,
+                        durationSeconds: 180,
+                      );
+
+                      await PkFirestoreSyncService.setRoomPkState(
+                        roomId: cleanRivalId,
+                        isActive: true,
+                        rivalRoomId: widget.roomId,
+                        rivalRoomName: roomName.isNotEmpty
+                            ? roomName
+                            : 'Room ${widget.roomId}',
+                        durationSeconds: 180,
+                      );
+
+                      if (!mounted || _activePkRivalRoomId != cleanRivalId)
+                        return;
+
+                      _pkScoreSub = PkFirestoreSyncService.listenLiveScores(
+                        myRoomId: widget.roomId,
+                        rivalRoomId: cleanRivalId,
+                        onScoresChanged: (leftScore, rightScore) {
+                          if (!mounted) return;
+                          debugPrint(
+                            'ক LIVE_SCORES -> myRoom=${widget.roomId}, rival=$cleanRivalId, left=$leftScore, right=$rightScore',
+                          );
+                          _pkController.updateScores(
+                            leftScore: leftScore,
+                            rightScore: rightScore,
+                          );
+                        },
+                      );
+                    }());
                   },
                   onBattleEnded: (outcome, leftScore, rightScore) {
-                    // PK শেষ হলে প্রয়োজনীয় লজিক
+                    final String endedRivalId = _activePkRivalRoomId;
+                    debugPrint(
+                      'ক BATTLE_ENDED -> outcome=$outcome, left=$leftScore, right=$rightScore, rival=$endedRivalId',
+                    );
+
+                    _pkScoreSub?.cancel();
+                    _pkScoreSub = null;
+                    _activePkRivalRoomId = '';
+
+                    unawaited(
+                      PkFirestoreSyncService.setRoomPkState(
+                        roomId: widget.roomId,
+                        isActive: false,
+                      ),
+                    );
+
+                    if (endedRivalId.isNotEmpty) {
+                      unawaited(
+                        PkFirestoreSyncService.setRoomPkState(
+                          roomId: endedRivalId,
+                          isActive: false,
+                        ),
+                      );
+                      unawaited(
+                        PkFirestoreSyncService.finishAndResetBattle(
+                          myRoomId: widget.roomId,
+                          rivalRoomId: endedRivalId,
+                        ),
+                      );
+                    }
                   },
                 ),
 // 🔴 [মার্ক করা অংশ শেষ]
 
+// 🔴 [মার্ক করা অংশ]: রুমের সবার জন্য সরাসরি StreamBuilder দিয়ে লাইভ PK স্কোর
+                StreamBuilder<DocumentSnapshot>(
+                  stream: FirebaseFirestore.instance
+                      .collection('rooms')
+                      .doc(widget.roomId)
+                      .snapshots(),
+                  builder: (context, rSnap) {
+                    if (!rSnap.hasData || !rSnap.data!.exists) {
+                      return const SizedBox.shrink();
+                    }
+
+                    final Map<String, dynamic> rData =
+                        rSnap.data!.data() as Map<String, dynamic>? ?? {};
+                    final dynamic rawActivePk = rData['activePk'];
+                    if (rawActivePk is! Map<String, dynamic>) {
+                      return const SizedBox.shrink();
+                    }
+
+                    final String rivalId =
+                        (rawActivePk['rivalRoomId'] ?? '').toString().trim();
+                    final String rivalTitle =
+                        (rawActivePk['rivalRoomName'] ?? 'Rival Room')
+                            .toString();
+                    if (rivalId.isEmpty) return const SizedBox.shrink();
+
+                    final String battleId =
+                        PkFirestoreSyncService.buildBattleId(
+                            widget.roomId, rivalId);
+
+                    return StreamBuilder<DocumentSnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('pk_battles')
+                          .doc(battleId)
+                          .snapshots(),
+                      builder: (context, battleSnap) {
+                        if (!battleSnap.hasData || !battleSnap.data!.exists) {
+                          return const SizedBox.shrink();
+                        }
+
+                        final Map<String, dynamic> bData =
+                            battleSnap.data!.data() as Map<String, dynamic>? ??
+                                {};
+                        if (bData['status'] == 'ended') {
+                          return const SizedBox.shrink();
+                        }
+
+                        final int aScore = (bData['roomAScore'] ?? 0) is int
+                            ? bData['roomAScore'] as int
+                            : int.tryParse('${bData['roomAScore']}') ?? 0;
+                        final int bScore = (bData['roomBScore'] ?? 0) is int
+                            ? bData['roomBScore'] as int
+                            : int.tryParse('${bData['roomBScore']}') ?? 0;
+
+                        final String docRoomA =
+                            (bData['roomAId'] ?? '').toString();
+                        final int myLeftScore =
+                            docRoomA == widget.roomId.trim() ? aScore : bScore;
+                        final int rivalRightScore =
+                            docRoomA == widget.roomId.trim() ? bScore : aScore;
+
+                        return Positioned(
+                          top: MediaQuery.paddingOf(context).top + 92,
+                          left: 14,
+                          right: 14,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.72),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.cyanAccent.withOpacity(0.7),
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${roomName.isNotEmpty ? roomName : 'Room'}: $myLeftScore',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.cyanAccent,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding:
+                                        EdgeInsets.symmetric(horizontal: 8),
+                                    child: Text(
+                                      'LIVE PK',
+                                      style: TextStyle(
+                                        color: Colors.amberAccent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      '$rivalTitle: $rivalRightScore',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        color: Colors.pinkAccent,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
                 // 🔥 মুভেবল ব্যানারের উপরে বা লবি মেনুর ভেতরে মিউজিক ট্যাপ করার সঠিক কোড:
                 Positioned(
                   bottom: 45,
@@ -4438,12 +4672,12 @@ class _VoiceRoomState extends State<VoiceRoom>
           .ref('rooms/${widget.roomId}/seats/$currentSeatIndex')
           .remove();
     }
-
+    _pkSentInviteSub?.cancel();
     // ৬. কন্ট্রোলার এবং পিকে ম্যানেজার বন্ধ করা
     if (isPKActive) pkManager.stopPK();
     _audioPlayer.dispose();
     _messageController.dispose();
-
+    _pkScoreSub?.cancel();
     _scrollTimer?.cancel();
     _roomNameScrollController.dispose();
     _marqueeController.dispose();
@@ -5304,7 +5538,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                         barrierColor: Colors.black54,
                         transitionDuration: const Duration(milliseconds: 400),
                         pageBuilder: (ctx, anim1, anim2) {
-                          // 🔥 মাঝে না দেখিয়ে একদম নিচ থেকে ওপেন করানোর জন্য Align ব্যবহার করা হয়েছে
+                          // 🔥 মাঝে না দেখিয়ে একদম নিচ থেকে ওপেন করানোর জন্য Align ব্যবহার করা হয়েছে
                           return Align(
                             alignment: Alignment.bottomCenter,
                             child: Material(
@@ -5345,41 +5579,42 @@ class _VoiceRoomState extends State<VoiceRoom>
                                   return Container(
                                     width: MediaQuery.of(context)
                                         .size
-                                        .width, // পুরো স্ক্রিন ওয়াইড রাখতে চাইলে
+                                        .width, // পুরো স্ক্রিন ওয়াইড রাখতে চাইলে
+                                    constraints: const BoxConstraints(
+                                      minHeight: 280,
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
                                     decoration: BoxDecoration(
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          Color(0xFF0D1B2A), // ডিপ ব্লু
-                                          Color(0xFF1B1A55), // মিড নাইট ব্লু
-                                          Color(
-                                              0xFF4A154B), // সফট পার্পল/ম্যাজেন্টা মিক্স
-                                        ],
+                                      color: const Color(0xFF2A0845),
+                                      image: const DecorationImage(
+                                        image: AssetImage(
+                                          'assets/images/paglachat_profile_background.webp',
+                                        ),
+                                        fit: BoxFit.cover,
                                       ),
-                                      // 🔥 নিচ থেকে ওপেন হলে সাধারণত ওপরের দুই কোণা গোল (rounded) রাখা হয়
+                                      // 🔥 নিচ থেকে ওপেন হলে সাধারণত ওপরের দুই কোণা গোল (rounded) রাখা হয়
                                       borderRadius: const BorderRadius.only(
                                         topLeft: Radius.circular(25),
                                         topRight: Radius.circular(25),
                                       ),
                                       border: Border.all(
-                                        color:
-                                            Colors.cyanAccent.withOpacity(0.3),
-                                        width: 1.2,
+                                        color: const Color(0xFFFF80AB)
+                                            .withOpacity(0.55),
+                                        width: 1.4,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: Colors.cyanAccent
-                                              .withOpacity(0.2),
+                                          color: Colors.pinkAccent
+                                              .withOpacity(0.22),
                                           blurRadius: 25,
                                           spreadRadius: 2,
                                         ),
                                         BoxShadow(
                                           color: Colors.purpleAccent
-                                              .withOpacity(0.2),
+                                              .withOpacity(0.22),
                                           blurRadius: 25,
                                           spreadRadius: 2,
-                                        )
+                                        ),
                                       ],
                                     ),
                                     child: Column(
@@ -7973,7 +8208,8 @@ class _VoiceRoomState extends State<VoiceRoom>
 
                 if (senderDocID.isNotEmpty && receiverDocID.isNotEmpty) {
                   // বক্স লজিকসহ মূল গিফট প্রসেসর কল
-                  await GiftLogicHelper.processGift(
+                  final int returnedDiamonds =
+                      await GiftLogicHelper.processGift(
                     senderAuthId: senderDocID,
                     targetAuthId: receiverDocID,
                     gift: gift,
@@ -7985,6 +8221,48 @@ class _VoiceRoomState extends State<VoiceRoom>
                     receiverImage: receiverImgUrl,
                     giftName: gift['name'] ?? "Gift",
                   );
+
+                  final int unitPrice =
+                      (gift['boxPrice'] ?? gift['price'] ?? 0) as int;
+                  final int totalPrice = unitPrice * count;
+
+                  debugPrint(
+                    '🎁 Gift Sent -> price=$totalPrice, isLucky=${gift['isLuckyGift']}, returnedDiamonds=$returnedDiamonds',
+                  );
+
+                  if (returnedDiamonds > 0 && mounted) {
+                    final snackBar = SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      backgroundColor: const Color(0xFF2A0845),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(
+                            color: Colors.amberAccent, width: 1.2),
+                      ),
+                      content: Row(
+                        children: [
+                          const Icon(Icons.diamond,
+                              color: Colors.amberAccent, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Lucky Gift Return! আপনি $returnedDiamonds ডায়মন্ড রিটার্ন ব্যাক পেয়েছেন।',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      duration: const Duration(seconds: 3),
+                    );
+
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(snackBar);
+                  }
 
                   // রুমের এক্সপি আপডেট (রিং গিফট হলে রুম এক্সপি ও বক্স আপডেট হবে না)
                   if (!isFree && totalAmount > 0 && !isRingGift) {
@@ -8032,15 +8310,19 @@ class _VoiceRoomState extends State<VoiceRoom>
                           SetOptions(merge: true));
                     });
                   }
+                  debugPrint(
+                    'PK_GIFT_CALL -> roomId=${widget.roomId}, amount=$totalAmount, isFree=$isFree, isRing=$isRingGift',
+                  );
+
                   await _addNewPkGiftScore(
                     isFree: isFree,
                     isRingGift: isRingGift,
                     totalAmount: totalAmount,
                     giftRoomId:
                         widget.roomId, // রাইভাল রুমে গিফট হলে সেই রুমের id দিন
+                    rivalRoomId: _activePkRivalRoomId,
                   );
-
-                  // পিকে স্কোর আপডেট লজিক (রিংয়ের ক্ষেত্রে পিকে স্কোর বাড়বে না)
+// পিকে স্কোর আপডেট লজিক (রিংয়ের ক্ষেত্রে পিকে স্কোর বাড়বে না)
                   if (isPKActive && currentPKData != null && !isRingGift) {
                     if (receiverDocID ==
                             currentPKData!['u1']?['uID']?.toString() ||
@@ -8673,17 +8955,47 @@ class _VoiceRoomState extends State<VoiceRoom>
     required bool isRingGift,
     required int totalAmount,
     String? giftRoomId,
+    String rivalRoomId = '',
   }) async {
-    if (isFree || isRingGift || totalAmount <= 0) return;
+    final String resolvedRivalRoomId = rivalRoomId.trim();
+
+    debugPrint(
+      'ক ADD_NEW_PK_GIFT -> myRoom=${widget.roomId}, rival=$resolvedRivalRoomId, giftRoomId=$giftRoomId, amount=$totalAmount, isFree=$isFree, isRing=$isRingGift',
+    );
+
+    if (isFree || isRingGift || totalAmount <= 0) {
+      debugPrint('ক ADD_NEW_PK_GIFT -> skipped (free/ring/amount<=0)');
+      return;
+    }
 
     final String activeGiftRoomId = (giftRoomId ?? widget.roomId).trim();
-    final bool isOurRoom =
-        activeGiftRoomId.isEmpty || activeGiftRoomId == widget.roomId;
+    final String targetRoomId =
+        activeGiftRoomId.isNotEmpty ? activeGiftRoomId : widget.roomId.trim();
+    final bool isOurRoom = targetRoomId == widget.roomId.trim();
 
-    _pkController.addGiftScore(
-      leftAdd: isOurRoom ? totalAmount : 0,
-      rightAdd: isOurRoom ? 0 : totalAmount,
+    debugPrint(
+      'ক ADD_NEW_PK_GIFT -> targetRoomId=$targetRoomId, isOurRoom=$isOurRoom, rival=$resolvedRivalRoomId, points=$totalAmount',
     );
+
+    if (resolvedRivalRoomId.isNotEmpty) {
+      debugPrint(
+        'ক ADD_NEW_PK_GIFT -> calling PkFirestoreSyncService.addScoreToBattle(myRoom=${widget.roomId}, rival=$resolvedRivalRoomId, giftRoomId=$targetRoomId, points=$totalAmount)',
+      );
+      await PkFirestoreSyncService.addScoreToBattle(
+        myRoomId: widget.roomId,
+        rivalRoomId: resolvedRivalRoomId,
+        giftRoomId: targetRoomId,
+        points: totalAmount,
+      );
+    } else {
+      debugPrint(
+        'ক ADD_NEW_PK_GIFT -> rival empty, local addGiftScore(leftAdd=${isOurRoom ? totalAmount : 0}, rightAdd=${isOurRoom ? 0 : totalAmount})',
+      );
+      _pkController.addGiftScore(
+        leftAdd: isOurRoom ? totalAmount : 0,
+        rightAdd: isOurRoom ? 0 : totalAmount,
+      );
+    }
   }
 
 // হেল্পার বাটন ফাংশন (PK এবং অন্যান্য আইকনের জন্য সম্পূর্ণ নিরাপদ ও অপ্টিমাইজড)
