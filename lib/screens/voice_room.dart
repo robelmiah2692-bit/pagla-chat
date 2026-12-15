@@ -242,10 +242,9 @@ class _VoiceRoomState extends State<VoiceRoom>
 
   StreamSubscription<DocumentSnapshot>? _pkScoreSub;
   String _activePkRivalRoomId = '';
- String _lastProcessedGiftEventId = '';
+  String _lastProcessedGiftEventId = '';
   Timer? _giftAnimResetTimer;
- 
- 
+
   @override
   void initState() {
     super.initState();
@@ -2445,9 +2444,8 @@ class _VoiceRoomState extends State<VoiceRoom>
               final int parsedCount = (lastGift['count'] is int)
                   ? lastGift['count']
                   : int.tryParse(lastGift['count']?.toString() ?? '1') ?? 1;
-              final bool parsedIsLucky =
-                  lastGift['isLuckyGift'] == true ||
-                      lastGift['tabType']?.toString().toLowerCase() == 'lucky';
+              final bool parsedIsLucky = lastGift['isLuckyGift'] == true ||
+                  lastGift['tabType']?.toString().toLowerCase() == 'lucky';
 
               // গিফটের মোট সময় (ms): লাকি কম্বো হলে কাউন্ট অনুযায়ী, নরমাল হলে ৫ সেকেন্ড
               final int totalGiftDurationMs = (parsedIsLucky && parsedCount > 5)
@@ -2465,7 +2463,8 @@ class _VoiceRoomState extends State<VoiceRoom>
               final String giftEventId =
                   '${giftTime}_${parsedSender}_${parsedGiftName}_$parsedCount';
 
-              if (isWithinGiftWindow && giftEventId != _lastProcessedGiftEventId) {
+              if (isWithinGiftWindow &&
+                  giftEventId != _lastProcessedGiftEventId) {
                 _lastProcessedGiftEventId = giftEventId;
 
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2492,8 +2491,8 @@ class _VoiceRoomState extends State<VoiceRoom>
                     isGiftAnimating = true;
                   });
 
-                  final int remainingMs =
-                      (totalGiftDurationMs - elapsedMs).clamp(500, totalGiftDurationMs);
+                  final int remainingMs = (totalGiftDurationMs - elapsedMs)
+                      .clamp(500, totalGiftDurationMs);
 
                   _giftAnimResetTimer?.cancel();
                   _giftAnimResetTimer =
@@ -3543,18 +3542,16 @@ class _VoiceRoomState extends State<VoiceRoom>
                       eventSequence: giftEventSequence,
                     ),
                   ),
-// ২. ভিডিও গিফট ওভারলে (এখানেও কঠোর কন্ডিশন ব্যবহার করা হয়েছে)
-                // ২. ভিডিও গিফট ওভারলে (ব্যাকগ্রাউন্ড সম্পূর্ণ স্বচ্ছ করা হলো)
+
+// ২. ভিডিও গিফট ওভারলে (ব্যাকগ্রাউন্ড সম্পূর্ণ স্বচ্ছ করা হলো)
                 if (activeGlobalVideoUrl != null &&
                     activeGlobalVideoUrl!.isNotEmpty)
                   Positioned.fill(
                     child: Material(
-                      color: Colors
-                          .transparent, // কোনো কালো কালার বা শ্যাডো থাকবে না, একদম স্বচ্ছ রুমের ব্যাকগ্রাউন্ড দেখাবে
+                      color: Colors.transparent,
                       child: VideoGiftOverlay(
                         url: activeGlobalVideoUrl!,
                         onFinished: () async {
-                          // রিমুভাল লজিক
                           await FirebaseDatabase.instance
                               .ref('rooms/${widget.roomId}/latestVideoGift')
                               .remove();
@@ -3566,7 +3563,6 @@ class _VoiceRoomState extends State<VoiceRoom>
 
                           if (mounted) {
                             setState(() {
-                              // সব স্টেট পরিষ্কার করা হলো
                               activeGlobalVideoUrl = null;
                               isGiftAnimating = false;
                               currentGiftImage = "";
@@ -4418,7 +4414,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     );
   }
 
- Widget _buildStreamEmojiAnimations() {
+  Widget _buildStreamEmojiAnimations() {
     return StreamBuilder<DatabaseEvent>(
       stream: FirebaseDatabase.instance
           .ref('rooms/${widget.roomId}/active_emojis')
@@ -4583,7 +4579,6 @@ class _VoiceRoomState extends State<VoiceRoom>
       ),
     );
   }
-
 
 // এই উইজেটটি আপনার আইকন বাটন তৈরি করবে
   Widget buildCircularIcon(IconData icon, Color color, VoidCallback onTap) {
@@ -7271,7 +7266,7 @@ class _VoiceRoomState extends State<VoiceRoom>
     );
   }
 
-   Widget _buildBottomActionArea() {
+  Widget _buildBottomActionArea() {
     // সমস্ত বাটনের জন্য নির্দিষ্ট সাইজ (সমান রাখার জন্য)
     final double buttonSize = 42.0;
 
@@ -8280,7 +8275,7 @@ class _VoiceRoomState extends State<VoiceRoom>
                     ScaffoldMessenger.of(context)
                       ..hideCurrentSnackBar()
                       ..showSnackBar(snackBar);
-                  } 
+                  }
 
                   // রুমের এক্সপি আপডেট (রিং গিফট হলে রুম এক্সপি ও বক্স আপডেট হবে না)
                   if (!isFree && totalAmount > 0 && !isRingGift) {

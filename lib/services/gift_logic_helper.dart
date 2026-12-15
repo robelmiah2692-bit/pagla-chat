@@ -1,6 +1,7 @@
 import 'dart:math'; // নতুন বক্স লজিকের জন্য
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:pagla_chat/pk_battle_feature.dart';
 
 class GiftLogicHelper {
   // ১. ডায়মন্ড ভাগাভাগি লজিক (১০% রিসিভার, ০২% রুম ওনার)
@@ -19,7 +20,7 @@ class GiftLogicHelper {
   }
   // ---------------------
 
-  // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট ও লাকি গিফট ৭০% রিটার্ন লজিকসহ)
+  // ২. গিফট প্রসেসিং (সোলমেট রিকোয়েস্ট, লাকি গিফট ৭০% রিটার্ন ও PK স্কোর লজিকসহ)
   static Future<int> processGift({
     required String senderAuthId, // লগইন করা ইউজারের লম্বা uID
     required String targetAuthId, // রিসিভারের লম্বা uID
@@ -33,13 +34,11 @@ class GiftLogicHelper {
     required String giftName,
   }) async {
     // --- FIXED BOX LOGIC ---
-    // চেক করা এটি বক্স কি না অথবা ভেতর থেকে বক্সের প্রাইস পাঠানো হয়েছে কি না
     bool isBox = (gift.containsKey('gifts') && gift['gifts'] is List) ||
         (gift.containsKey('isBoxSend') && gift['isBoxSend'] == true);
 
     Map<String, dynamic> finalGiftData = gift;
 
-    // বক্স হলে বক্সের নিজস্ব দাম (boxPrice বা মূল price) ধরবে, অন্যথায় সাধারণ গিফটের দাম
     int unitPrice = 0;
     if (gift.containsKey('boxPrice') && gift['boxPrice'] != null) {
       unitPrice = (gift['boxPrice'] ?? 0) as int;
@@ -50,28 +49,21 @@ class GiftLogicHelper {
     int effectiveUnitPrice = unitPrice;
 
     if (gift.containsKey('gifts') && gift['gifts'] is List) {
-      // যদি রিসিভ করা অবজেক্টটি সরাসরি মেইন বক্স হয়, তবে ভেতর থেকে রেন্ডম গিফট বেছে নেব
       List<dynamic> giftsInBox = gift['gifts'];
       if (giftsInBox.isNotEmpty) {
         final randomGift = pickRandomGiftFromBox(giftsInBox);
         finalGiftData = Map<String, dynamic>.from(randomGift);
-        // স্ক্রিন বা ব্যানারের জন্য ভেতরের গিফটের দাম নেব, কিন্তু সেন্ডারের ডায়মন্ড কাটার সময় unitPrice (বক্সের দাম) অপরিবর্তিত থাকবে!
         effectiveUnitPrice = (randomGift['price'] ?? 0).toInt();
-
-        // ভেতরের ডেটাতে বক্সের প্রাইসটা যুক্ত করে দেব যাতে ব্যানার বা অন্য কোথাও মিস না হয়
         finalGiftData['boxPrice'] = unitPrice;
         finalGiftData['isBoxSend'] = true;
       }
     } else if (isBox) {
-      // যদি অলরেডি ভেতর থেকে রেন্ডম গিফট পাঠানো হয়ে থাকে, তবে কার্যকর দাম হবে ভেতরের গিফটের নিজস্ব দাম
       effectiveUnitPrice = (gift['price'] ?? 0).toInt();
     }
     // ---------------------
 
-    final int totalPrice =
-        unitPrice * count; // 🔑 সেন্ডারের কাছ থেকে কাটার মোট দাম (সবসময় বক্সের দাম অনুযায়ী কাটবে!)
-    final int effectiveTotalPrice =
-        effectiveUnitPrice * count; // রিসিভার বা রুমের ডায়মন্ড যোগ হওয়ার কার্যকর দাম
+    final int totalPrice = unitPrice * count;
+    final int effectiveTotalPrice = effectiveUnitPrice * count;
     final Map<String, int> split = calculateSplit(effectiveTotalPrice);
 
     final bool isLucky = gift['isLuckyGift'] == true ||
@@ -83,7 +75,6 @@ class GiftLogicHelper {
     final int luckyReturnDiamonds =
         (isLucky && totalPrice >= 500) ? (totalPrice * 0.70).floor() : 0;
 
-    // 🛠️ সেন্ডারের লেটেস্ট ব্যাজ ও লেভেল ফেচ করে নেওয়া, যাতে মেসেজে সঠিক ডেটা থাকে
     DocumentSnapshot senderDocSnap = await FirebaseFirestore.instance
         .collection('users')
         .doc(senderAuthId)
@@ -130,13 +121,12 @@ class GiftLogicHelper {
       'receiverImage': receiverImage,
       'targetAuthId': targetAuthId,
       'count': count,
-      'totalPrice': totalPrice, // সেন্ডারের কত কাটল
-      'luckyReturnDiamonds': luckyReturnDiamonds, // লাকি গিফট রিটার্ন ব্যাক (যদি থাকে)
-      'giftPrice': effectiveTotalPrice, // রেন্ডম গিফটের কার্যকর মোট মূল্য
+      'totalPrice': totalPrice,
+      'luckyReturnDiamonds': luckyReturnDiamonds,
+      'giftPrice': effectiveTotalPrice,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'isLuckyGift': isLucky,
       'comboKey': comboKey,
-      // 🛠 ব্যাজ ও লেভেলের ফিল্ডগুলো এখানে যুক্ত করে দেওয়া হলো
       'vip_xp': senderData['vip_xp'] ?? 0,
       'vip_expiry': senderData['vip_expiry'] ?? 0,
       'totalActiveXp':
@@ -175,8 +165,29 @@ class GiftLogicHelper {
       batch.update(ownerRef, {'diamonds': FieldValue.increment(ownerAmount)});
     }
 
-    // ট্রানজেকশন সম্পন্ন করা
     await batch.commit();
+
+    // ঙ. PK চালু থাকলে যে রুমে গিফট হচ্ছে সেই রুমের স্কোরে ডায়মন্ড যোগ করা
+    if (effectiveTotalPrice > 0) {
+      final roomSnap = await roomRef.get();
+      final rData = roomSnap.data() as Map<String, dynamic>?;
+      final bool isPkActive = rData?['isPKActive'] == true;
+      final Map<String, dynamic>? activePk =
+          rData?['activePk'] is Map<String, dynamic>
+              ? rData!['activePk'] as Map<String, dynamic>
+              : null;
+      final String rivalId = (activePk?['rivalRoomId'] ?? '').toString().trim();
+
+      if (isPkActive && rivalId.isNotEmpty) {
+        await PkFirestoreSyncService.addScoreToBattle(
+          myRoomId: roomId,
+          rivalRoomId: rivalId,
+          giftRoomId: roomId,
+          points: effectiveTotalPrice,
+        );
+      }
+    }
+
     return luckyReturnDiamonds;
   }
 

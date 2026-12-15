@@ -1,97 +1,221 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:wakelock_plus/wakelock_plus.dart'; // স্ক্রিন লাইট ঠিক রাখতে এটি ব্যবহার করা হয়েছে
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class VideoGiftOverlay extends StatefulWidget {
   final String url;
   final VoidCallback onFinished;
 
-  const VideoGiftOverlay({super.key, required this.url, required this.onFinished});
+  const VideoGiftOverlay({
+    super.key,
+    required this.url,
+    required this.onFinished,
+  });
 
   @override
   State<VideoGiftOverlay> createState() => _VideoGiftOverlayState();
 }
 
-class _VideoGiftOverlayState extends State<VideoGiftOverlay> with SingleTickerProviderStateMixin {
+class _VideoGiftOverlayState extends State<VideoGiftOverlay>
+    with SingleTickerProviderStateMixin {
   VideoPlayerController? _controller;
+  VoidCallback? _playerListener;
   bool _isInitialized = false;
-  
+  bool _isDisposed = false;
+  bool _hasNotifiedFinished = false;
+  int _loadToken = 0;
+
+  // একসাথে অনেক ভিডিও এলে একটার পর একটা স্মুথ চালানোর লোকাল কিউ
+  final List<String> _videoQueue = [];
+  String? _activeUrl;
+
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
   @override
   void initState() {
     super.initState();
-    
-    // ভিডিও চলাকালীন ফোনের স্ক্রিন যেন ডিম বা অফ না হয়ে যায়, তাই ওয়াকলক এনেবল করা হলো
+
     WakelockPlus.enable();
 
-    // ভিডিওর শেষ ২ সেকেন্ডে আস্তে আস্তে মুছার জন্য ডিউরেশন ২ সেকেন্ড (2000ms) করা হয়েছে
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
+      value: 1.0,
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
       curve: Curves.easeInOut,
     );
 
-    _initializeVideo();
+    _enqueueVideo(widget.url);
   }
 
-  Future<void> _initializeVideo() async {
-    try {
-      // ১. ক্যাশ ম্যানেজার থেকে দ্রুত ফাইল ফেচ করা (ক্যাশ না থাকলে ডাউনলোড করবে)
-      final fileInfo = await DefaultCacheManager().getFileFromCache(widget.url);
-      var cachedFile = fileInfo?.file;
+  @override
+  void didUpdateWidget(covariant VideoGiftOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url && widget.url.trim().isNotEmpty) {
+      _enqueueVideo(widget.url);
+    }
+  }
 
-      if (cachedFile == null) {
-        cachedFile = await DefaultCacheManager().getSingleFile(widget.url);
+  void _enqueueVideo(String url) {
+    final String cleanUrl = url.trim();
+    if (cleanUrl.isEmpty || _isDisposed) return;
+
+    _hasNotifiedFinished = false;
+
+    if (_activeUrl == null) {
+      _playNextFromUrl(cleanUrl);
+    } else if (_activeUrl != cleanUrl &&
+        (_videoQueue.isEmpty || _videoQueue.last != cleanUrl)) {
+      if (_videoQueue.length >= 25) {
+        _videoQueue.removeAt(0);
       }
-      
-      if (!mounted) return;
+      _videoQueue.add(cleanUrl);
+    }
+  }
 
-      // ২. লোকাল ফাইল থেকে কন্ট্রোলার তৈরি এবং মেমোরি অপ্টিমাইজেশন
-      _controller = VideoPlayerController.file(cachedFile)
-        ..initialize().then((_) async {
-          if (mounted) {
-            setState(() {
-              _isInitialized = true;
-            });
-            _controller?.play();
-            _fadeController.value = 1.0; // শুরুতে ফুল ভিজিবল থাকবে
-          }
-        });
+  void _advanceQueueOrFinish() {
+    if (_isDisposed) return;
 
-      _controller?.addListener(() {
-        if (_controller == null || !_controller!.value.isInitialized) return;
-
-        final duration = _controller!.value.duration;
-        final position = _controller!.value.position;
-
-        // ৩. ভিডিও শেষ হওয়ার ঠিক ২ সেকেন্ড আগে থেকে ফেড আউট (আস্তে আস্তে মুছে যাওয়া) শুরু হবে
-        if (duration - position <= const Duration(seconds: 2)) {
-          if (!_fadeController.isAnimating && _fadeController.value > 0.0) {
-            _fadeController.reverse();
-          }
-        }
-
-        if (position >= duration) {
+    if (_videoQueue.isNotEmpty) {
+      final String nextUrl = _videoQueue.removeAt(0);
+      _playNextFromUrl(nextUrl);
+    } else {
+      _activeUrl = null;
+      if (_hasNotifiedFinished) return;
+      _hasNotifiedFinished = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isDisposed && mounted) {
           widget.onFinished();
         }
       });
-    } catch (e) {
-      widget.onFinished(); // কোনো এরর হলে যেন আটকে না থাকে
+    }
+  }
+
+  Future<void> _disposeController() async {
+    final oldController = _controller;
+    final oldListener = _playerListener;
+    _controller = null;
+    _playerListener = null;
+
+    if (oldController != null) {
+      if (oldListener != null) {
+        oldController.removeListener(oldListener);
+      }
+      try {
+        await oldController.pause();
+      } catch (_) {}
+      try {
+        await oldController.dispose();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _playNextFromUrl(String url) async {
+    final int currentToken = ++_loadToken;
+    _activeUrl = url;
+
+    await _disposeController();
+
+    if (_isDisposed || !mounted || currentToken != _loadToken) return;
+
+    _fadeController.value = 1.0;
+    setState(() {
+      _isInitialized = false;
+    });
+
+    try {
+      final fileInfo = await DefaultCacheManager().getFileFromCache(url);
+      var cachedFile = fileInfo?.file;
+
+      if (cachedFile == null) {
+        cachedFile = await DefaultCacheManager().getSingleFile(url);
+      }
+
+      if (_isDisposed || !mounted || currentToken != _loadToken) return;
+
+      final controller = VideoPlayerController.file(cachedFile);
+      _controller = controller;
+
+      await controller.initialize();
+      if (_isDisposed || !mounted || currentToken != _loadToken) {
+        await controller.dispose();
+        return;
+      }
+
+      bool currentVideoDone = false;
+
+      final listener = () {
+        if (_isDisposed || currentVideoDone || currentToken != _loadToken) {
+          return;
+        }
+        final val = controller.value;
+        if (!val.isInitialized) return;
+
+        if (val.hasError) {
+          currentVideoDone = true;
+          _advanceQueueOrFinish();
+          return;
+        }
+
+        final duration = val.duration;
+        final position = val.position;
+
+        if (duration > Duration.zero) {
+          final remaining = duration - position;
+          if (remaining <= const Duration(milliseconds: 2000) &&
+              remaining > Duration.zero &&
+              !_fadeController.isAnimating &&
+              _fadeController.value > 0.0) {
+            _fadeController.reverse();
+          }
+
+          if (position >= duration ||
+              remaining <= const Duration(milliseconds: 80)) {
+            currentVideoDone = true;
+            _advanceQueueOrFinish();
+          }
+        }
+      };
+
+      _playerListener = listener;
+      controller.addListener(listener);
+
+      _fadeController.value = 1.0;
+      setState(() {
+        _isInitialized = true;
+      });
+      await controller.play();
+    } catch (_) {
+      if (currentToken == _loadToken) {
+        _advanceQueueOrFinish();
+      }
     }
   }
 
   @override
   void dispose() {
-   
-    
+    _isDisposed = true;
+    _hasNotifiedFinished = true;
+    _videoQueue.clear();
     _fadeController.dispose();
-    _controller?.dispose();
+
+    final oldController = _controller;
+    final oldListener = _playerListener;
+    _controller = null;
+    _playerListener = null;
+
+    if (oldController != null) {
+      if (oldListener != null) {
+        oldController.removeListener(oldListener);
+      }
+      oldController.dispose();
+    }
+
+    WakelockPlus.disable();
     super.dispose();
   }
 
@@ -101,12 +225,16 @@ class _VideoGiftOverlayState extends State<VideoGiftOverlay> with SingleTickerPr
       child: Container(
         color: Colors.transparent,
         child: Center(
-          child: (_isInitialized && _controller != null && _controller!.value.isInitialized)
+          child: (!_isDisposed &&
+                  _isInitialized &&
+                  _controller != null &&
+                  _controller!.value.isInitialized)
               ? FadeTransition(
                   opacity: _fadeAnimation,
                   child: AspectRatio(
-                    aspectRatio: _controller!.value.aspectRatio,
-                    // চার কোনা বর্ডার বা হার্ড এজ লুক লুকাতে এবং ব্যাকগ্রাউন্ডের সাথে পারফেক্ট মিশে থাকতে BlendMode ব্যবহার করা হয়েছে
+                    aspectRatio: _controller!.value.aspectRatio > 0
+                        ? _controller!.value.aspectRatio
+                        : 16 / 9,
                     child: ShaderMask(
                       shaderCallback: (Rect bounds) {
                         return RadialGradient(
@@ -121,7 +249,7 @@ class _VideoGiftOverlayState extends State<VideoGiftOverlay> with SingleTickerPr
                     ),
                   ),
                 )
-              : const SizedBox.shrink(), // লোডিংয়ের সময় কোনো ব্যাকগ্রাউন্ড দেখাবে না
+              : const SizedBox.shrink(),
         ),
       ),
     );

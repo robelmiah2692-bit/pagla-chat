@@ -1,8 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:video_player/video_player.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart'; // ক্যাশ করার জন্য
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'dart:async';
+
+class _EntryPayload {
+  final String userName;
+  final String? userImage;
+  final String? activeFrameUrl;
+  final String effectUrl;
+
+  const _EntryPayload({
+    required this.userName,
+    this.userImage,
+    this.activeFrameUrl,
+    required this.effectUrl,
+  });
+
+  bool get isVideo {
+    final lower = effectUrl.toLowerCase();
+    return lower.contains('.mp4') ||
+        lower.contains('.webm') ||
+        lower.contains('.mov');
+  }
+}
 
 class EntryEffectHandler extends StatefulWidget {
   final String userName;
@@ -25,42 +46,134 @@ class EntryEffectHandler extends StatefulWidget {
 }
 
 class _EntryEffectHandlerState extends State<EntryEffectHandler> {
+  final List<_EntryPayload> _entryQueue = [];
+  _EntryPayload? _activeEntry;
+  Timer? _lottieTimer;
+  bool _isDisposed = false;
+  bool _hasNotifiedFinished = false;
+  String _lastEnqueuedKey = '';
+
   @override
   void initState() {
     super.initState();
-    
-    // ভিডিও হলে প্লেয়ারের নিজস্ব ফেড আউট ও টাইমিং কাজ করবে, অন্যথায় ৬ সেকেন্ড পর অটো বন্ধ হবে
-    bool isVideo = widget.effectUrl.toLowerCase().contains('.mp4') || 
-                   widget.effectUrl.toLowerCase().contains('.webm') || 
-                   widget.effectUrl.toLowerCase().contains('.mov');
+    _enqueueCurrentWidgetEntry();
+  }
 
-    if (!isVideo) {
-      Timer(const Duration(seconds: 6), () {
-        if (mounted) widget.onFinished();
+  @override
+  void didUpdateWidget(covariant EntryEffectHandler oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final bool changed = oldWidget.effectUrl != widget.effectUrl ||
+        oldWidget.userName != widget.userName ||
+        oldWidget.userImage != widget.userImage ||
+        oldWidget.activeFrameUrl != widget.activeFrameUrl;
+    if (changed) {
+      _enqueueCurrentWidgetEntry();
+    }
+  }
+
+  void _enqueueCurrentWidgetEntry() {
+    if (_isDisposed) return;
+
+    final String cleanUrl = widget.effectUrl.trim();
+    if (cleanUrl.isEmpty) {
+      if (_activeEntry == null && _entryQueue.isEmpty && !_hasNotifiedFinished) {
+        _hasNotifiedFinished = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_isDisposed && mounted) {
+            widget.onFinished();
+          }
+        });
+      }
+      return;
+    }
+
+    final String key =
+        '${widget.userName}_${widget.userImage ?? ''}_${widget.activeFrameUrl ?? ''}_$cleanUrl';
+    if (key == _lastEnqueuedKey && _activeEntry != null) return;
+    _lastEnqueuedKey = key;
+
+    _hasNotifiedFinished = false;
+
+    final payload = _EntryPayload(
+      userName: widget.userName,
+      userImage: widget.userImage,
+      activeFrameUrl: widget.activeFrameUrl,
+      effectUrl: cleanUrl,
+    );
+
+    if (_activeEntry == null) {
+      _startEntry(payload);
+    } else {
+      if (_entryQueue.length >= 20) {
+        _entryQueue.removeAt(0);
+      }
+      _entryQueue.add(payload);
+    }
+  }
+
+  void _startEntry(_EntryPayload entry) {
+    _lottieTimer?.cancel();
+
+    setState(() {
+      _activeEntry = entry;
+    });
+
+    if (!entry.isVideo) {
+      _lottieTimer = Timer(const Duration(seconds: 6), () {
+        if (!_isDisposed && mounted) {
+          _advanceOrFinish();
+        }
+      });
+    }
+  }
+
+  void _advanceOrFinish() {
+    if (_isDisposed) return;
+    _lottieTimer?.cancel();
+
+    if (_entryQueue.isNotEmpty) {
+      final nextEntry = _entryQueue.removeAt(0);
+      _startEntry(nextEntry);
+    } else {
+      setState(() {
+        _activeEntry = null;
+      });
+      if (_hasNotifiedFinished) return;
+      _hasNotifiedFinished = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isDisposed && mounted) {
+          widget.onFinished();
+        }
       });
     }
   }
 
   @override
+  void dispose() {
+    _isDisposed = true;
+    _hasNotifiedFinished = true;
+    _lottieTimer?.cancel();
+    _entryQueue.clear();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (widget.effectUrl.isEmpty) {
-      widget.onFinished();
+    final entry = _activeEntry;
+    if (entry == null || entry.effectUrl.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    bool isVideo = widget.effectUrl.toLowerCase().contains('.mp4') || 
-                   widget.effectUrl.toLowerCase().contains('.webm') || 
-                   widget.effectUrl.toLowerCase().contains('.mov');
-
-    // 🔥 যদি এটি ভিডিও এন্ট্রি হয়, তবে ShaderMask এবং FadeTransition সহ ভিডিও প্লে হবে
-    if (isVideo) {
+    if (entry.isVideo) {
       return _VideoEntryPlayerWrapper(
-        videoUrl: widget.effectUrl,
-        onFinished: widget.onFinished,
+        key: ValueKey('entry_vid_${entry.effectUrl}_${entry.userName}'),
+        videoUrl: entry.effectUrl,
+        onFinished: _advanceOrFinish,
       );
     }
 
-    // অন্যথায় আগের লটি বা ব্যানার এন্ট্রি দেখাবে
+    final size = MediaQuery.sizeOf(context);
+
     return Positioned.fill(
       child: IgnorePointer(
         child: Stack(
@@ -68,8 +181,8 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
           children: [
             // ১. মূল এন্ট্রি এনিমেশন (Lottie)
             Lottie.network(
-              widget.effectUrl,
-              width: MediaQuery.of(context).size.width,
+              entry.effectUrl,
+              width: size.width,
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) {
                 return const SizedBox.shrink();
@@ -78,10 +191,11 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
 
             // ২. রয়াল ব্যানার ডিজাইন
             Positioned(
-              bottom: MediaQuery.of(context).size.height * 0.3,
+              bottom: size.height * 0.3,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                width: MediaQuery.of(context).size.width * 0.8,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                width: size.width * 0.8,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -90,9 +204,11 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
                     ],
                   ),
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: Colors.yellowAccent.withOpacity(0.5), width: 1.5),
+                  border: Border.all(
+                      color: Colors.yellowAccent.withOpacity(0.5), width: 1.5),
                   boxShadow: const [
-                    BoxShadow(color: Colors.black45, blurRadius: 10, spreadRadius: 2)
+                    BoxShadow(
+                        color: Colors.black45, blurRadius: 10, spreadRadius: 2)
                   ],
                 ),
                 child: Row(
@@ -106,21 +222,26 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
                           backgroundColor: Colors.white,
                           child: CircleAvatar(
                             radius: 22,
-                            backgroundImage: (widget.userImage != null && widget.userImage!.isNotEmpty)
-                                ? NetworkImage(widget.userImage!)
+                            backgroundImage: (entry.userImage != null &&
+                                    entry.userImage!.isNotEmpty)
+                                ? NetworkImage(entry.userImage!)
                                 : null,
-                            child: (widget.userImage == null || widget.userImage!.isEmpty)
+                            child: (entry.userImage == null ||
+                                    entry.userImage!.isEmpty)
                                 ? const Icon(Icons.person)
                                 : null,
                           ),
                         ),
-                        if (widget.activeFrameUrl != null && widget.activeFrameUrl!.isNotEmpty)
+                        if (entry.activeFrameUrl != null &&
+                            entry.activeFrameUrl!.isNotEmpty)
                           Positioned(
                             width: 80,
                             height: 80,
-                            child: widget.activeFrameUrl!.contains('.json')
-                                ? Lottie.network(widget.activeFrameUrl!, fit: BoxFit.contain)
-                                : Image.network(widget.activeFrameUrl!, fit: BoxFit.contain),
+                            child: entry.activeFrameUrl!.contains('.json')
+                                ? Lottie.network(entry.activeFrameUrl!,
+                                    fit: BoxFit.contain)
+                                : Image.network(entry.activeFrameUrl!,
+                                    fit: BoxFit.contain),
                           ),
                       ],
                     ),
@@ -131,12 +252,14 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            widget.userName,
+                            entry.userName,
                             style: const TextStyle(
                               color: Colors.yellowAccent,
                               fontWeight: FontWeight.bold,
                               fontSize: 18,
-                              shadows: [Shadow(color: Colors.black, blurRadius: 5)],
+                              shadows: [
+                                Shadow(color: Colors.black, blurRadius: 5)
+                              ],
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -159,21 +282,30 @@ class _EntryEffectHandlerState extends State<EntryEffectHandler> {
   }
 }
 
-// 🔥 ভিডিও এন্ট্রি প্লেয়ার যাতে কর্নার ব্লার এবং শেষ ২ সেকেন্ডে আস্তে আস্তে মুছে যায়
+// 🔥 ভিডিও এন্ট্রি প্লেয়ার যাতে কর্নার ব্লার এবং শেষ ২ সেকেন্ডে আস্তে আস্তে মুছে যায়
 class _VideoEntryPlayerWrapper extends StatefulWidget {
   final String videoUrl;
   final VoidCallback onFinished;
 
-  const _VideoEntryPlayerWrapper({required this.videoUrl, required this.onFinished});
+  const _VideoEntryPlayerWrapper({
+    super.key,
+    required this.videoUrl,
+    required this.onFinished,
+  });
 
   @override
-  State<_VideoEntryPlayerWrapper> createState() => _VideoEntryPlayerWrapperState();
+  State<_VideoEntryPlayerWrapper> createState() =>
+      _VideoEntryPlayerWrapperState();
 }
 
-class _VideoEntryPlayerWrapperState extends State<_VideoEntryPlayerWrapper> with SingleTickerProviderStateMixin {
+class _VideoEntryPlayerWrapperState extends State<_VideoEntryPlayerWrapper>
+    with SingleTickerProviderStateMixin {
   VideoPlayerController? _controller;
+  VoidCallback? _playerListener;
   bool _isInitialized = false;
-  
+  bool _isDisposed = false;
+  bool _hasFinished = false;
+
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
@@ -181,10 +313,10 @@ class _VideoEntryPlayerWrapperState extends State<_VideoEntryPlayerWrapper> with
   void initState() {
     super.initState();
 
-    // ভিডিওর শেষ ২ সেকেন্ডে আস্তে আস্তে মুছার জন্য ফেড কন্ট্রোলার
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
+      value: 1.0,
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
@@ -194,57 +326,98 @@ class _VideoEntryPlayerWrapperState extends State<_VideoEntryPlayerWrapper> with
     _initializeVideo();
   }
 
+  void _notifyFinishedOnce() {
+    if (_hasFinished || _isDisposed) return;
+    _hasFinished = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isDisposed && mounted) {
+        widget.onFinished();
+      }
+    });
+  }
+
   Future<void> _initializeVideo() async {
     try {
-      // ১. ক্যাশ ম্যানেজার থেকে দ্রুত ফাইল ফেচ করা
-      final fileInfo = await DefaultCacheManager().getFileFromCache(widget.videoUrl);
+      final fileInfo =
+          await DefaultCacheManager().getFileFromCache(widget.videoUrl);
       var cachedFile = fileInfo?.file;
 
       if (cachedFile == null) {
         cachedFile = await DefaultCacheManager().getSingleFile(widget.videoUrl);
       }
-      
-      if (!mounted) return;
 
-      // ২. লোকাল ক্যাশ ফাইল থেকে কন্ট্রোলার তৈরি
-      _controller = VideoPlayerController.file(cachedFile)
-        ..initialize().then((_) async {
-          if (mounted) {
-            setState(() {
-              _isInitialized = true;
-            });
-            _controller?.play();
-            _controller?.setVolume(1.0);
-            _fadeController.value = 1.0; // শুরুতে ফুল ভিজিবল থাকবে
-          }
-        });
+      if (_isDisposed || !mounted) return;
 
-      _controller?.addListener(() {
-        if (_controller == null || !_controller!.value.isInitialized) return;
+      final controller = VideoPlayerController.file(cachedFile);
+      _controller = controller;
 
-        final duration = _controller!.value.duration;
-        final position = _controller!.value.position;
+      await controller.initialize();
+      if (_isDisposed || !mounted) {
+        await controller.dispose();
+        return;
+      }
 
-        // ৩. ভিডিও শেষ হওয়ার ঠিক ২ সেকেন্ড আগে থেকে ফেড আউট (আস্তে আস্তে মুছে যাওয়া) শুরু হবে
-        if (duration - position <= const Duration(seconds: 2)) {
-          if (!_fadeController.isAnimating && _fadeController.value > 0.0) {
+      final listener = () {
+        if (_isDisposed || _hasFinished) return;
+        final val = controller.value;
+        if (!val.isInitialized) return;
+
+        if (val.hasError) {
+          _notifyFinishedOnce();
+          return;
+        }
+
+        final duration = val.duration;
+        final position = val.position;
+
+        if (duration > Duration.zero) {
+          final remaining = duration - position;
+          if (remaining <= const Duration(milliseconds: 2000) &&
+              remaining > Duration.zero &&
+              !_fadeController.isAnimating &&
+              _fadeController.value > 0.0) {
             _fadeController.reverse();
           }
-        }
 
-        if (position >= duration) {
-          widget.onFinished();
+          if (position >= duration ||
+              remaining <= const Duration(milliseconds: 80)) {
+            _notifyFinishedOnce();
+          }
         }
+      };
+
+      _playerListener = listener;
+      controller.addListener(listener);
+
+      _fadeController.value = 1.0;
+      setState(() {
+        _isInitialized = true;
       });
+      await controller.setVolume(1.0);
+      await controller.play();
     } catch (e) {
-      widget.onFinished(); // কোনো এরর হলে যেন আটকে না থাকে
+      _notifyFinishedOnce();
     }
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _hasFinished = true;
     _fadeController.dispose();
-    _controller?.dispose();
+
+    final oldController = _controller;
+    final oldListener = _playerListener;
+    _controller = null;
+    _playerListener = null;
+
+    if (oldController != null) {
+      if (oldListener != null) {
+        oldController.removeListener(oldListener);
+      }
+      oldController.dispose();
+    }
+
     super.dispose();
   }
 
@@ -255,12 +428,16 @@ class _VideoEntryPlayerWrapperState extends State<_VideoEntryPlayerWrapper> with
         child: Container(
           color: Colors.transparent,
           child: Center(
-            child: (_isInitialized && _controller != null && _controller!.value.isInitialized)
+            child: (!_isDisposed &&
+                    _isInitialized &&
+                    _controller != null &&
+                    _controller!.value.isInitialized)
                 ? FadeTransition(
                     opacity: _fadeAnimation,
                     child: AspectRatio(
-                      aspectRatio: _controller!.value.aspectRatio,
-                      // চার কোনা বর্ডার বা হার্ড এজ লুক লুকাতে ShaderMask ব্যবহার করা হয়েছে
+                      aspectRatio: _controller!.value.aspectRatio > 0
+                          ? _controller!.value.aspectRatio
+                          : 16 / 9,
                       child: ShaderMask(
                         shaderCallback: (Rect bounds) {
                           return RadialGradient(

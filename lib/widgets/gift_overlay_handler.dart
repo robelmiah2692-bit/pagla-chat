@@ -44,6 +44,12 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
   int _animationType = 0;
   String _lastGiftKey = '';
   Timer? _luckyLockTimer;
+  Timer? _queueTimer;
+
+  // ২০ জন একসাথে গিফট পাঠালে একটার পর একটা স্মুথ প্লে করার কিউ
+  final List _giftQueue = [];
+  Map<String, dynamic>? _activeGift;
+  String _lastEnqueuedKey = '';
 
   // বাইরে স্টেট রিসেট হলেও কম্বো কাউন্ট (1x -> 100x / 1000x) যাতে মাঝপথে না কাটে
   bool _keepLuckyActive = false;
@@ -58,13 +64,15 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
   int _lockedLuckyToken = 0;
 
   void _syncAnimationTypeIfNeeded() {
-    final key =
-        '${widget.currentGiftImage}_${widget.senderName}_${widget.receiverName}_${widget.eventSequence}';
-    if (widget.isGiftAnimating && key != _lastGiftKey) {
+    final String img = (_activeGift?['image'] ?? widget.currentGiftImage).toString();
+    final String sender = (_activeGift?['senderName'] ?? widget.senderName).toString();
+    final String receiver = (_activeGift?['receiverName'] ?? widget.receiverName).toString();
+    final int seq = (_activeGift?['seq'] as int?) ?? widget.eventSequence;
+
+    final key = '${img}_${sender}_${receiver}_$seq';
+    if (key != _lastGiftKey) {
       _lastGiftKey = key;
       _animationType = _random.nextInt(3);
-    } else if (!widget.isGiftAnimating) {
-      _lastGiftKey = '';
     }
   }
 
@@ -80,9 +88,73 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     });
   }
 
+  void _enqueueIfNeeded(bool isVideoThumbnail) {
+    if (!widget.isGiftAnimating ||
+        widget.currentGiftImage.isEmpty ||
+        isVideoThumbnail) {
+      return;
+    }
+
+    final String key =
+        '${widget.eventSequence}_${widget.comboKey}_${widget.currentGiftImage}_${widget.giftCount}_${widget.senderName}_${widget.receiverName}';
+    if (key == _lastEnqueuedKey) return;
+    _lastEnqueuedKey = key;
+
+    final Map<String, dynamic> item = {
+      'image': widget.currentGiftImage,
+      'senderName': widget.senderName,
+      'receiverName': widget.receiverName,
+      'senderImage': widget.senderImage,
+      'receiverImage': widget.receiverImage,
+      'count': widget.giftCount,
+      'isLucky': widget.isLuckyGift,
+      'comboKey': widget.comboKey,
+      'giftName': widget.giftName,
+      'seq': widget.eventSequence,
+    };
+
+    if (_activeGift == null) {
+      _playQueuedGift(item);
+    } else {
+      if (widget.isLuckyGift) {
+        _giftQueue.insert(0, item);
+      } else {
+        _giftQueue.add(item);
+      }
+    }
+  }
+
+  void _playQueuedGift(Map<String, dynamic> item) {
+    _queueTimer?.cancel();
+    final int count = (item['count'] as int?) ?? 1;
+    final bool isLucky = (item['isLucky'] as bool?) ?? false;
+
+    final int durationMs = (isLucky && count > 5)
+        ? ((count * 800) + 2500).clamp(4000, 120000)
+        : 2200;
+
+    setState(() {
+      _activeGift = item;
+      _animationType = _random.nextInt(3);
+    });
+
+    _queueTimer = Timer(Duration(milliseconds: durationMs), () {
+      if (!mounted) return;
+      if (_giftQueue.isNotEmpty) {
+        final nextItem = _giftQueue.removeAt(0);
+        _playQueuedGift(nextItem);
+      } else {
+        setState(() {
+          _activeGift = null;
+        });
+      }
+    });
+  }
+
   @override
   void dispose() {
     _luckyLockTimer?.cancel();
+    _queueTimer?.cancel();
     super.dispose();
   }
 
@@ -102,28 +174,50 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
         lowerUrl.contains('th.') ||
         lowerUrl.contains('videogift');
 
+    _enqueueIfNeeded(isVideoThumbnail);
+
+    final Map<String, dynamic>? currentItem = _activeGift;
+    final String activeImage =
+        (currentItem?['image'] ?? widget.currentGiftImage).toString();
+    final String activeSenderName =
+        (currentItem?['senderName'] ?? widget.senderName).toString();
+    final String activeReceiverName =
+        (currentItem?['receiverName'] ?? widget.receiverName).toString();
+    final String activeSenderImage =
+        (currentItem?['senderImage'] ?? widget.senderImage).toString();
+    final String activeReceiverImage =
+        (currentItem?['receiverImage'] ?? widget.receiverImage).toString();
+    final int activeCount = (currentItem?['count'] as int?) ?? widget.giftCount;
+    final bool activeIsLucky =
+        (currentItem?['isLucky'] as bool?) ?? widget.isLuckyGift;
+    final String activeComboKey =
+        (currentItem?['comboKey'] ?? widget.comboKey).toString();
+    final String activeGiftName =
+        (currentItem?['giftName'] ?? widget.giftName).toString();
+    final int activeSeq = (currentItem?['seq'] as int?) ?? widget.eventSequence;
+
     final bool isLuckyComboMode =
-        widget.isLuckyGift && widget.giftCount > 5 && !isVideoThumbnail;
+        activeIsLucky && activeCount > 5 && !isVideoThumbnail;
 
     if (isLuckyComboMode) {
-      final bool isNewTrigger = _lockedLuckyToken != widget.eventSequence ||
-          _lockedLuckyCount != widget.giftCount ||
+      final bool isNewTrigger = _lockedLuckyToken != activeSeq ||
+          _lockedLuckyCount != activeCount ||
           !_keepLuckyActive;
 
       _keepLuckyActive = true;
-      _lockedLuckyKey = widget.comboKey;
-      _lockedLuckyImage = widget.currentGiftImage;
-      _lockedLuckyName = widget.giftName;
-      _lockedSenderName = widget.senderName;
-      _lockedReceiverName = widget.receiverName;
-      _lockedSenderImage = widget.senderImage;
-      _lockedReceiverImage = widget.receiverImage;
-      _lockedLuckyCount = widget.giftCount;
-      _lockedLuckyToken = widget.eventSequence;
+      _lockedLuckyKey = activeComboKey;
+      _lockedLuckyImage = activeImage;
+      _lockedLuckyName = activeGiftName;
+      _lockedSenderName = activeSenderName;
+      _lockedReceiverName = activeReceiverName;
+      _lockedSenderImage = activeSenderImage;
+      _lockedReceiverImage = activeReceiverImage;
+      _lockedLuckyCount = activeCount;
+      _lockedLuckyToken = activeSeq;
       _lastGiftKey = '';
 
       if (isNewTrigger) {
-        _armLuckyLockTimer(widget.giftCount);
+        _armLuckyLockTimer(activeCount);
       }
     }
 
@@ -150,8 +244,8 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     }
 
     if (isVideoThumbnail ||
-        widget.currentGiftImage.isEmpty ||
-        !widget.isGiftAnimating) {
+        activeImage.isEmpty ||
+        (!widget.isGiftAnimating && currentItem == null)) {
       _lastGiftKey = '';
       return const SizedBox.shrink();
     }
@@ -181,12 +275,17 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
                 alignment: Alignment.center,
                 children: [
                   // মেইন গিফট যা চারপাশ থেকে মিশে যাবে
-                  _buildFullScreenSoftGift(fullWidth, fullHeight),
+                  _buildFullScreenSoftGift(activeImage, fullWidth, fullHeight),
 
                   // নাম এবং প্রোফাইল ছবি
                   Positioned(
                     bottom: 120,
-                    child: _buildNameBadgeWithImages(),
+                    child: _buildNameBadgeWithImages(
+                      senderName: activeSenderName,
+                      receiverName: activeReceiverName,
+                      senderImage: activeSenderImage,
+                      receiverImage: activeReceiverImage,
+                    ),
                   ),
                 ],
               ),
@@ -197,8 +296,9 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     );
   }
 
-  Widget _buildFullScreenSoftGift(double fullWidth, double fullHeight) {
-    final bool isLottie = widget.currentGiftImage.toLowerCase().endsWith('.json');
+  Widget _buildFullScreenSoftGift(
+      String imageUrl, double fullWidth, double fullHeight) {
+    final bool isLottie = imageUrl.toLowerCase().endsWith('.json');
 
     return ShaderMask(
       shaderCallback: (rect) {
@@ -219,7 +319,7 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
         height: fullHeight,
         child: isLottie
             ? Lottie.network(
-                widget.currentGiftImage,
+                imageUrl,
                 fit: BoxFit.contain,
                 repeat: true,
                 errorBuilder: (context, error, stackTrace) => const Icon(
@@ -228,7 +328,7 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
                     color: Colors.yellow),
               )
             : CachedNetworkImage(
-                imageUrl: widget.currentGiftImage,
+                imageUrl: imageUrl,
                 fit: BoxFit.contain,
                 alignment: Alignment.center,
                 placeholder: (context, url) => const SizedBox.shrink(),
@@ -241,7 +341,12 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
     );
   }
 
-  Widget _buildNameBadgeWithImages() {
+  Widget _buildNameBadgeWithImages({
+    required String senderName,
+    required String receiverName,
+    required String senderImage,
+    required String receiverImage,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
       decoration: BoxDecoration(
@@ -257,10 +362,10 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildUserAvatar(widget.senderImage),
+          _buildUserAvatar(senderImage),
           const SizedBox(width: 8),
           Text(
-            widget.senderName,
+            senderName,
             style: const TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
           ),
@@ -269,12 +374,12 @@ class _GiftOverlayHandlerState extends State<GiftOverlayHandler> {
             child: Icon(Icons.bolt, color: Colors.yellowAccent, size: 24),
           ),
           Text(
-            widget.receiverName,
+            receiverName,
             style: const TextStyle(
                 color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
           ),
           const SizedBox(width: 8),
-          _buildUserAvatar(widget.receiverImage),
+          _buildUserAvatar(receiverImage),
         ],
       ),
     );
