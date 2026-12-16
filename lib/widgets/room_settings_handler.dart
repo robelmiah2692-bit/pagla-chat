@@ -688,7 +688,21 @@ class RoomSettingsHandler {
         'url': 'assets/images/wallpaper-1.webp',
         'price': 5000,
       },
-      
+      {
+        'name': 'blue_soft_stage',
+        'url': 'assets/images/blue_soft_stage.webp',
+        'price': 7000,
+      },
+       {
+        'name': 'velvet_star_stage',
+        'url': 'assets/images/velvet_star_stage.webp',
+        'price': 6000,
+      },
+      {
+        'name': 'paglachat_voice',
+        'url': 'assets/images/paglachat_voice.webp',
+        'price': 6500,
+      },
       {
         'name': 'dreem cuple',
         'url': 'assets/images/arvi1.jpg',

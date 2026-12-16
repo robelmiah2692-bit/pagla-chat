@@ -2485,6 +2485,21 @@ class _ProfilePageState extends State<ProfilePage> {
         "price": "20500"
       },
       {
+        'name': 'blue_soft_stage',
+        'url': 'assets/images/blue_soft_stage.webp',
+        'price': "7000"
+      },
+       {
+        'name': 'velvet_star_stage',
+        'url': 'assets/images/velvet_star_stage.webp',
+        'price': "6000"
+      },
+      {
+        'name': 'paglachat_voice',
+        'url': 'assets/images/paglachat_voice.webp',
+        'price': "6500"
+      },
+      {
         "name": "nightking",
         'url': 'assets/images/homewallpepar.webp',
         'price': "15000"

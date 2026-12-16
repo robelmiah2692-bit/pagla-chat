@@ -446,7 +446,7 @@ class _LuckyComboOverlayWidgetState extends State<LuckyComboOverlayWidget> {
     super.dispose();
   }
 
- @override
+  @override
   Widget build(BuildContext context) {
     if (_activeItems.isEmpty && _flyingGifts.isEmpty) {
       return const SizedBox.shrink();
@@ -549,186 +549,187 @@ class _LuckyComboOverlayWidgetState extends State<LuckyComboOverlayWidget> {
       ),
     );
   }
- Widget _buildComboStrip(LuckyComboItem item) {
-  final bool isLottie = item.giftImage.toLowerCase().endsWith('.json');
-  const String bannerAsset = 'assets/images/giftcuntb.webp';
 
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: RepaintBoundary(
-      child: SizedBox(
-        // [ডানে-বামে বড়/ছোট করতে এটি বদলান: বাড়াতে 360/380, কমাতে 310/320]
-        width: 300,
-        // [উপরে-নিচে ছোট করতে এটি কমান (আগে 92 ছিল, এখন 78), বড় করতে বাড়ালে বাড়বে]
-        height: 110,
-        child: Stack(
-          alignment: Alignment.centerLeft,
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                bannerAsset,
-                fit: BoxFit.fill,
-                errorBuilder: (_, __, ___) => Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF5E2A84), Color(0xFF9C27B0)],
+  Widget _buildComboStrip(LuckyComboItem item) {
+    final bool isLottie = item.giftImage.toLowerCase().endsWith('.json');
+    const String bannerAsset = 'assets/images/giftcuntb.webp';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: RepaintBoundary(
+        child: SizedBox(
+          // [ডানে-বামে বড়/ছোট করতে এটি বদলান: বাড়াতে 360/380, কমাতে 310/320]
+          width: 300,
+          // [উপরে-নিচে ছোট করতে এটি কমান (আগে 92 ছিল, এখন 78), বড় করতে বাড়ালে বাড়বে]
+          height: 110,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  bannerAsset,
+                  fit: BoxFit.fill,
+                  errorBuilder: (_, __, ___) => Container(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF5E2A84), Color(0xFF9C27B0)],
+                      ),
+                      borderRadius: BorderRadius.circular(28),
                     ),
-                    borderRadius: BorderRadius.circular(28),
                   ),
                 ),
               ),
-            ),
-            // বামের হার্ট ব্যাজের ভেতরে সেন্ডারের ছবি
-            // [বামে-ডানে নিতে left, উপরে-নিচে নিতে top বদলান]
-            Positioned(
-              left: 12,
-              top: 25,
-              child: _buildAvatar(item.senderImage),
-            ),
-            // মাঝের রিবনের ভেতরে নাম, রিটার্ন, গিফট এবং x1, x2 কাউন্ট
-            // [বামে সরাতে left কমান, ডানে জায়গা বাড়াতে right কমান, উপরে-নিচে নিতে top/bottom বদলান]
-            Positioned(
-              left: 92,
-              right: 22,
-              top: 26,
-              bottom: 18,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          item.senderName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                            shadows: [
-                              Shadow(color: Colors.black, blurRadius: 3),
-                            ],
+              // বামের হার্ট ব্যাজের ভেতরে সেন্ডারের ছবি
+              // [বামে-ডানে নিতে left, উপরে-নিচে নিতে top বদলান]
+              Positioned(
+                left: 12,
+                top: 25,
+                child: _buildAvatar(item.senderImage),
+              ),
+              // মাঝের রিবনের ভেতরে নাম, রিটার্ন, গিফট এবং x1, x2 কাউন্ট
+              // [বামে সরাতে left কমান, ডানে জায়গা বাড়াতে right কমান, উপরে-নিচে নিতে top/bottom বদলান]
+              Positioned(
+                left: 92,
+                right: 22,
+                top: 26,
+                bottom: 18,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.senderName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              shadows: [
+                                Shadow(color: Colors.black, blurRadius: 3),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${item.batchTimes}x • +${item.returnCoins}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.amberAccent,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                            shadows: [
-                              Shadow(color: Colors.black, blurRadius: 3),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  _buildGiftThumb(item.giftImage, isLottie),
-                  const SizedBox(width: 4),
-                  TweenAnimationBuilder<double>(
-                    key: ValueKey('x_${item.comboKey}_${item.pulseVersion}'),
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutBack,
-                    tween: Tween<double>(begin: 1.24, end: 1.0),
-                    builder: (context, scale, child) {
-                      return Transform.scale(scale: scale, child: child);
-                    },
-                    child: Text(
-                      'x${item.displayCount}',
-                      style: const TextStyle(
-                        color: Color(0xFFFFF176),
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        fontStyle: FontStyle.italic,
-                        height: 1.0,
-                        shadows: [
-                          Shadow(
-                            color: Color(0xFF0D47A1),
-                            blurRadius: 6,
-                            offset: Offset(0, 1),
-                          ),
-                          Shadow(
-                            color: Colors.black,
-                            blurRadius: 4,
-                            offset: Offset(1, 2),
+                          const SizedBox(height: 1),
+                          Text(
+                            '${item.batchTimes}x • +${item.returnCoins}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              shadows: [
+                                Shadow(color: Colors.black, blurRadius: 3),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    _buildGiftThumb(item.giftImage, isLottie),
+                    const SizedBox(width: 4),
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey('x_${item.comboKey}_${item.pulseVersion}'),
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutBack,
+                      tween: Tween<double>(begin: 1.24, end: 1.0),
+                      builder: (context, scale, child) {
+                        return Transform.scale(scale: scale, child: child);
+                      },
+                      child: Text(
+                        'x${item.displayCount}',
+                        style: const TextStyle(
+                          color: Color(0xFFFFF176),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          height: 1.0,
+                          shadows: [
+                            Shadow(
+                              color: Color(0xFF0D47A1),
+                              blurRadius: 6,
+                              offset: Offset(0, 1),
+                            ),
+                            Shadow(
+                              color: Colors.black,
+                              blurRadius: 4,
+                              offset: Offset(1, 2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
-Widget _buildAvatar(String url) {
-  return Container(
-    width: 50,
-    height: 50,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      border: Border.all(color: Colors.amberAccent, width: 1.4),
-    ),
-    child: ClipOval(
-      child: url.isNotEmpty
-          ? CachedNetworkImage(
+  Widget _buildAvatar(String url) {
+    return Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.amberAccent, width: 1.4),
+      ),
+      child: ClipOval(
+        child: url.isNotEmpty
+            ? CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                memCacheWidth: 90,
+                memCacheHeight: 90,
+                errorWidget: (_, __, ___) => const Icon(
+                  Icons.person,
+                  size: 18,
+                  color: Colors.white70,
+                ),
+              )
+            : const Icon(Icons.person, size: 18, color: Colors.white70),
+      ),
+    );
+  }
+
+  Widget _buildGiftThumb(String url, bool isLottie) {
+    return SizedBox(
+      width: 30,
+      height: 30,
+      child: isLottie
+          ? Lottie.network(
+              url,
+              fit: BoxFit.contain,
+              repeat: true,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.card_giftcard,
+                size: 18,
+                color: Colors.amberAccent,
+              ),
+            )
+          : CachedNetworkImage(
               imageUrl: url,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               memCacheWidth: 90,
               memCacheHeight: 90,
               errorWidget: (_, __, ___) => const Icon(
-                Icons.person,
+                Icons.card_giftcard,
                 size: 18,
-                color: Colors.white70,
+                color: Colors.amberAccent,
               ),
-            )
-          : const Icon(Icons.person, size: 18, color: Colors.white70),
-    ),
-  );
-}
-
-Widget _buildGiftThumb(String url, bool isLottie) {
-  return SizedBox(
-    width: 30,
-    height: 30,
-    child: isLottie
-        ? Lottie.network(
-            url,
-            fit: BoxFit.contain,
-            repeat: true,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.card_giftcard,
-              size: 18,
-              color: Colors.amberAccent,
             ),
-          )
-        : CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.contain,
-            memCacheWidth: 90,
-            memCacheHeight: 90,
-            errorWidget: (_, __, ___) => const Icon(
-              Icons.card_giftcard,
-              size: 18,
-              color: Colors.amberAccent,
-            ),
-          ),
-  );
-}
+    );
+  }
 }

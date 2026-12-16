@@ -62,6 +62,30 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
     super.dispose();
   }
 
+  List _markedTargetUsers = [];
+
+  bool _isSeatOccupied(dynamic s) {
+    if (s is! Map) return false;
+    final bool occupied = s['isOccupied'] == true;
+    final String uid =
+        (s['uID'] ?? s['userId'] ?? s['uid'] ?? '').toString().trim();
+    return occupied || uid.isNotEmpty;
+  }
+
+  List _getOccupiedSeatsOnly() {
+    final seen = <String>{};
+    final result = [];
+    for (final s in widget.currentSeats) {
+      if (!_isSeatOccupied(s)) continue;
+      final String uid =
+          (s['uID'] ?? s['userId'] ?? s['uid'] ?? '').toString().trim();
+      if (uid.isEmpty || seen.contains(uid)) continue;
+      seen.add(uid);
+      result.add(s);
+    }
+    return result;
+  }
+  
   // 🔥 নিরাপদ অটো-স্ক্রোল টাইমার লজিক
   void _startAutoScroll() {
     _autoScrollTimer?.cancel();
@@ -84,12 +108,10 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
     });
   }
 
-  void _showUserSelectionList() {
-    List activeUsers = widget.currentSeats.where((s) {
-      if (s == null) return false;
-      var userId = s['uID'] ?? s['userId'] ?? s['uid'];
-      return userId != null && userId.toString().trim().isNotEmpty;
-    }).toList();
+ void _showUserSelectionList() {
+    final List activeUsers = _getOccupiedSeatsOnly();
+    final List tempSelectedIds =
+        _markedTargetUsers.map((u) => (u['uID'] ?? '').toString()).toList();
 
     showModalBottomSheet(
       context: context,
@@ -97,84 +119,178 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) {
-        return Container(
-          padding: const EdgeInsets.all(15),
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.6,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2)),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              padding: const EdgeInsets.all(15),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.65,
               ),
-              const SizedBox(height: 15),
-              const Text("Select User from Seats",
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              activeUsers.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(40.0),
-                      child: Text("No users are currently on seats",
-                          style: TextStyle(color: Colors.white54)),
-                    )
-                  : Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: activeUsers.length,
-                        itemBuilder: (context, index) {
-                          var seat = activeUsers[index];
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2)),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text("Select Users from Seats",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold)),
+                      if (tempSelectedIds.isNotEmpty)
+                        TextButton(
+                          onPressed: () {
+                            setModalState(() => tempSelectedIds.clear());
+                          },
+                          child: const Text("Clear",
+                              style: TextStyle(color: Colors.pinkAccent)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  activeUsers.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(40.0),
+                          child: Text("No users are currently on seats",
+                              style: TextStyle(color: Colors.white54)),
+                        )
+                      : Flexible(
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: activeUsers.length,
+                            itemBuilder: (context, index) {
+                              var seat = activeUsers[index];
+                              String uID = (seat['uID'] ??
+                                      seat['userId'] ??
+                                      seat['uid'] ??
+                                      "")
+                                  .toString();
+                              String name =
+                                  seat['name'] ?? seat['userName'] ?? "User";
+                              String img = seat['profilePic'] ??
+                                  seat['image'] ??
+                                  seat['userImage'] ??
+                                  "";
+                              bool isChecked = tempSelectedIds.contains(uID);
 
-                          String uID = (seat['uID'] ??
-                                  seat['userId'] ??
-                                  seat['uid'] ??
-                                  "")
-                              .toString();
-                          String name =
-                              seat['name'] ?? seat['userName'] ?? "User";
-                          String img = seat['profilePic'] ??
-                              seat['image'] ??
-                              seat['userImage'] ??
-                              "";
-
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.white10,
-                              backgroundImage:
-                                  img.isNotEmpty ? NetworkImage(img) : null,
-                              child: img.isEmpty
-                                  ? const Icon(Icons.person,
-                                      color: Colors.white24)
-                                  : null,
-                            ),
-                            title: Text(name,
-                                style: const TextStyle(color: Colors.white)),
-                            subtitle: Text("ID: $uID",
-                                style: const TextStyle(
-                                    color: Colors.white38, fontSize: 11)),
-                            onTap: () {
-                              setState(() {
-                                selectedTargetId = uID;
-                                selectedTargetName = name;
-                                selectedTargetImage = img;
-                                targetType = name;
-                              });
-                              Navigator.pop(context);
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: Colors.white10,
+                                  backgroundImage:
+                                      img.isNotEmpty ? NetworkImage(img) : null,
+                                  child: img.isEmpty
+                                      ? const Icon(Icons.person,
+                                          color: Colors.white24)
+                                      : null,
+                                ),
+                                title: Text(name,
+                                    style:
+                                        const TextStyle(color: Colors.white)),
+                                subtitle: Text("ID: $uID",
+                                    style: const TextStyle(
+                                        color: Colors.white38, fontSize: 11)),
+                                trailing: Checkbox(
+                                  value: isChecked,
+                                  activeColor: Colors.pinkAccent,
+                                  side: const BorderSide(color: Colors.white38),
+                                  onChanged: (val) {
+                                    setModalState(() {
+                                      if (val == true) {
+                                        if (!tempSelectedIds.contains(uID)) {
+                                          tempSelectedIds.add(uID);
+                                        }
+                                      } else {
+                                        tempSelectedIds.remove(uID);
+                                      }
+                                    });
+                                  },
+                                ),
+                                onTap: () {
+                                  setModalState(() {
+                                    if (tempSelectedIds.contains(uID)) {
+                                      tempSelectedIds.remove(uID);
+                                    } else {
+                                      tempSelectedIds.add(uID);
+                                    }
+                                  });
+                                },
+                              );
                             },
-                          );
-                        },
+                          ),
+                        ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.pinkAccent,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        final chosen = activeUsers.where((u) {
+                          final id =
+                              (u['uID'] ?? u['userId'] ?? u['uid'] ?? '')
+                                  .toString();
+                          return tempSelectedIds.contains(id);
+                        }).toList();
+
+                        setState(() {
+                          targetType = "Target";
+                          _markedTargetUsers = List.from(chosen);
+
+                          if (chosen.isEmpty) {
+                            selectedTargetId = null;
+                            selectedTargetName = null;
+                            selectedTargetImage = null;
+                          } else if (chosen.length == 1) {
+                            final first = chosen.first;
+                            selectedTargetId =
+                                (first['uID'] ?? first['userId'] ?? '')
+                                    .toString();
+                            selectedTargetName =
+                                (first['name'] ?? first['userName'] ?? 'User')
+                                    .toString();
+                            selectedTargetImage =
+                                (first['profilePic'] ?? first['image'] ?? '')
+                                    .toString();
+                          } else {
+                            selectedTargetId = chosen
+                                .map((u) => (u['uID'] ?? u['userId'] ?? '')
+                                    .toString())
+                                .join(',');
+                            selectedTargetName = "${chosen.length} Marked";
+                            final first = chosen.first;
+                            selectedTargetImage =
+                                (first['profilePic'] ?? first['image'] ?? '')
+                                    .toString();
+                          }
+                        });
+                        Navigator.pop(sheetCtx);
+                      },
+                      child: Text(
+                        tempSelectedIds.isEmpty
+                            ? "Done"
+                            : "Confirm (${tempSelectedIds.length})",
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold),
                       ),
                     ),
-            ],
-          ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -452,6 +568,7 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
             selectedTargetId = label;
             selectedTargetName = null;
             selectedTargetImage = null;
+            _markedTargetUsers.clear();
           });
         }
       },
@@ -889,11 +1006,20 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
       giftToSend = rawGift;
     }
 
+    final int occupiedCount = _getOccupiedSeatsOnly().length;
+
     int multiplier = 1;
     if (targetType == "All Mic") {
-      multiplier = widget.currentSeats.where((s) => s != null).length;
+      // শুধু সিটে থাকা ইউজারদের সংখ্যা (খালি সিট বাদ)
+      multiplier = occupiedCount > 0 ? occupiedCount : 1;
     } else if (targetType == "All Room") {
-      multiplier = widget.viewerCount > 0 ? widget.viewerCount : 1;
+      // ভিউয়ার লিস্ট ও সিটের ইউজার বিবেচনায় রুমে থাকা সব ইউজার
+      multiplier = widget.viewerCount > occupiedCount
+          ? widget.viewerCount
+          : (occupiedCount > 0 ? occupiedCount : 1);
+    } else if (_markedTargetUsers.isNotEmpty) {
+      // নিজে নিজে মার্ক করা একাধিক ইউজার
+      multiplier = _markedTargetUsers.length;
     }
 
     // ✅ সেন্ডারের কাছ থেকে কাটার মোট দাম (বক্স হলে অবশ্যই বক্সের দাম অনুযায়ী কাটবে)
@@ -910,10 +1036,18 @@ class _GiftBottomSheetState extends State<GiftBottomSheet> {
     String finalTargetValue;
     if (targetType == "All Room" || targetType == "All Mic") {
       finalTargetValue = targetType;
+    } else if (_markedTargetUsers.length > 1) {
+      finalTargetValue = _markedTargetUsers
+          .map((u) => (u['name'] ?? u['userName'] ?? 'User').toString())
+          .join(', ');
+    } else if (_markedTargetUsers.length == 1) {
+      final first = _markedTargetUsers.first;
+      finalTargetValue =
+          (first['name'] ?? first['userName'] ?? selectedTargetName ?? "Target")
+              .toString();
     } else {
       finalTargetValue = selectedTargetName ?? "Target";
     }
-
     bool isVideoGift =
         giftToSend.containsKey('videoUrl') && giftToSend['videoUrl'] != null;
 

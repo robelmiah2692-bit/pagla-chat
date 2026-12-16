@@ -35,26 +35,27 @@ class _RoomListPageState extends State<RoomListPage>
   final List<String> defaultRoomImages = [
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roompic.jpg",
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roompic1.jpg",
-     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roompic2.jpg",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roompic2.jpg",
   ];
   final PageController _pageController = PageController();
   Timer? _timer;
   final List<String> _bannerUrls = [
     "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/offerlist/baner_vip_7_days_offer.webp",
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roomlistbenar2.jpg", // এখানে দ্বিতীয় লিংক বসান
-    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/daimondbenar.jpg", // এখানে তৃতীয় লিংক বসান
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/roomlistbenar2.jpg",
+    "https://raw.githubusercontent.com/robelmiah2692-bit/vip-badges/main/officialall/daimondbenar.jpg",
   ];
 
   late final Stream<QuerySnapshot> _topGiftersStream;
   List<QueryDocumentSnapshot> _cachedTopGifters = [];
+
   @override
   void initState() {
     super.initState();
     _topGiftersStream = FirebaseFirestore.instance
-      .collection('users')
-      .orderBy('totalSpent', descending: true)
-      .limit(10)
-      .snapshots();
+        .collection('users')
+        .orderBy('totalSpent', descending: true)
+        .limit(10)
+        .snapshots();
     _tabController = TabController(length: 3, vsync: this);
 
     _bubbleController = AnimationController(
@@ -62,14 +63,11 @@ class _RoomListPageState extends State<RoomListPage>
       vsync: this,
     )..repeat(reverse: true);
 
-    // 🇧🇩 [বাংলা মার্ক - অটো কালার চেঞ্জিং অ্যানিমেশন শুরু]:
-    // অ্যাপবারের টেক্সট ৩ সেকেন্ড পর পর অটো স্মুথ কালার চেঞ্জ করার জন্য কন্ট্রোলার ভাই
     _colorAnimationController = AnimationController(
       duration: const Duration(seconds: 3),
       vsync: this,
-    )..repeat(reverse: true); // কালার লুপ আকারে চলতেই থাকবে
+    )..repeat(reverse: true);
 
-    // 🎨 আপনার সেই হলুদ কালার থেকে নিয়ন স্কাই ব্লু কালারের ট্রানজিশন
     _colorTween = ColorTween(
       begin: const Color.fromARGB(255, 226, 242, 5),
       end: Colors.cyanAccent,
@@ -93,15 +91,11 @@ class _RoomListPageState extends State<RoomListPage>
     _timer?.cancel();
     _tabController.dispose();
     _bubbleController.dispose();
-
-    // 🇧🇩 [বাংলা মার্ক - মেমোরি ক্লিনআপ]:
-    // অ্যাপবারের কালার অ্যানিমেশন কন্ট্রোলারটি মেমোরি থেকে সম্পূর্ণ রিলিজ করে দেওয়া হলো ভাই
     _colorAnimationController.dispose();
-
     super.dispose();
   }
 
-// --- নতুন রুম তৈরির লজিক ---
+  // --- নতুন রুম তৈরির লজিক ---
   Future<void> _createNewRoomLogic(String roomName) async {
     final User? user = FirebaseAuth.instance.currentUser;
     if (user == null || user.email == null) return;
@@ -124,10 +118,9 @@ class _RoomListPageState extends State<RoomListPage>
     }
 
     try {
-      // ১. ইমেইল দিয়ে ইউজারের ৬-ডিজিটের uID এবং ডাটা সংগ্রহ
       var userQuery = await FirebaseFirestore.instance
           .collection('users')
-          .where('email', isEqualTo: user.email) // ইমেইল দিয়ে সার্চ
+          .where('email', isEqualTo: user.email)
           .limit(1)
           .get();
 
@@ -144,19 +137,16 @@ class _RoomListPageState extends State<RoomListPage>
 
       var userData = userQuery.docs.first.data();
 
-      // ✅ ১৬০০০ এক্সপি চেক কন্ডিশনটি এখানে বাদ দেওয়া হয়েছে
-
       String mySixDigitID = userData['uID']?.toString() ?? "";
       String currentUserName = userData['name'] ?? "Pagla User";
       String currentUserPic = userData['profilePic'] ?? "";
-      String authUID = user.uid; // ফায়ারবেস অথ আইডি
+      String authUID = user.uid;
       String currentUserFrame = userData['activeFrameUrl'] ?? "";
       if (mySixDigitID.isEmpty) {
         closeLoader();
         return;
       }
 
-      // ২. ইউজার কি আগে রুম বানিয়েছে? (লিমিট চেক)
       var existingRoom = await FirebaseFirestore.instance
           .collection('rooms')
           .where('ownerId', isEqualTo: mySixDigitID)
@@ -175,7 +165,6 @@ class _RoomListPageState extends State<RoomListPage>
         return;
       }
 
-      // ৩. ইউনিক ৬ ডিজিটের রুম আইডি জেনারেশন
       String newUniqueRoomId = "";
       bool isUnique = false;
       while (!isUnique) {
@@ -187,15 +176,14 @@ class _RoomListPageState extends State<RoomListPage>
         if (!roomCheck.exists) isUnique = true;
       }
 
-      // ৪. রুমের মেইন ডাটা সেভ
       final roomRef =
           FirebaseFirestore.instance.collection('rooms').doc(newUniqueRoomId);
 
       await roomRef.set({
         'roomId': newUniqueRoomId,
         'roomName': roomName,
-        'ownerId': mySixDigitID, // ৬-ডিজিটের আইডি
-        'ownerAuthId': authUID, // অথ আইডি ব্যাকআপ
+        'ownerId': mySixDigitID,
+        'ownerAuthId': authUID,
         'ownerName': currentUserName,
         'ownerPic': currentUserPic,
         'ownerFrame': currentUserFrame,
@@ -210,7 +198,6 @@ class _RoomListPageState extends State<RoomListPage>
             defaultRoomImages[Random().nextInt(defaultRoomImages.length)],
       });
 
-      // ৫. সিট লিস্ট জেনারেট (১৫টি খালি সিট শুরুতেই তৈরি হবে)
       final seatsRef = roomRef.collection('seats');
       for (int i = 0; i < 15; i++) {
         await seatsRef.doc(i.toString()).set({
@@ -288,36 +275,34 @@ class _RoomListPageState extends State<RoomListPage>
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          // 🔥 ১. একদম নিচে পুরো স্ক্রিন জুড়ে অ্যাসেট ওয়ালপেপার ইমেজ (অ্যাপবার সহ পুরো পেইজে থাকবে)
+          // 🔥 ১. একদম নিচে পুরো স্ক্রিন জুড়ে অ্যাসেট ওয়ালপেপার ইমেজ
           Positioned.fill(
             child: Image.asset(
-              'assets/images/wallpaperlist.webp', // আপনার অ্যাসেট পাথ
+              'assets/images/wallpaperlist.webp',
               fit: BoxFit.cover,
             ),
           ),
 
-          // ২. মূল লেআউট (AppBar এবং Body একসাথে সাজানো যাতে কোনো লেআউট ত্রুটি বা কালো স্ক্রিন না আসে)
+          // ২. মূল লেআউট
           SafeArea(
             bottom: false,
             child: Column(
               children: [
-                // কাস্টম AppBar-এর বিকল্প Container ডিজাইন (যাতে লেআউট সাইজ নিয়ে কোনো সমস্যা না হয়)
                 Container(
                   padding: const EdgeInsets.only(top: 1, bottom: 1),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // উপরের মেইন রো (Leading, Title, Actions)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // বাম দিকের অনলাইন ইউজারদের ৬টি ফ্রেম অবতার (খালি হওয়া জায়গা জুড়ে)
                           Expanded(
                             child: SizedBox(
                               height: 44,
@@ -375,8 +360,6 @@ class _RoomListPageState extends State<RoomListPage>
                               ),
                             ),
                           ),
-
-                          // ক্রিয়েট রুম বাটনের মতো ৪২x৪২ সাইজের সার্চ ইমেজ বাটন
                           Padding(
                             padding: const EdgeInsets.only(right: 8.0),
                             child: GestureDetector(
@@ -391,8 +374,6 @@ class _RoomListPageState extends State<RoomListPage>
                               ),
                             ),
                           ),
-
-                          // ডান দিকের রুম তৈরির ইমেজ বাটন (৪২x৪২)
                           Padding(
                             padding: const EdgeInsets.only(right: 12.0),
                             child: GestureDetector(
@@ -400,7 +381,7 @@ class _RoomListPageState extends State<RoomListPage>
                                 _showCreateRoomDialog();
                               },
                               child: Image.asset(
-                                'assets/images/create_room.webp', // আপনার ইমেজের সঠিক পাথ দিন
+                                'assets/images/create_room.webp',
                                 width: 42,
                                 height: 42,
                                 fit: BoxFit.contain,
@@ -409,10 +390,7 @@ class _RoomListPageState extends State<RoomListPage>
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 1),
-
-                      // নিচের ট্যাব বার (Live Room, Following, My Room)
                       Container(
                         margin: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 1),
@@ -478,10 +456,7 @@ class _RoomListPageState extends State<RoomListPage>
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 1),
-
-                // বডির বাকি অংশ (Banner, Spenders, TabBarView) কাছাকাছি ও সমান গ্যাপে
                 Expanded(
                   child: Column(
                     children: [
@@ -509,14 +484,13 @@ class _RoomListPageState extends State<RoomListPage>
       ),
     );
   }
-// সাহায্যকারী সার্চ ডায়ালগ বা মেথড
+
   void _showSearchDialog(BuildContext context) {
     SearchHelper.showSearchDialog(context);
   }
 
- Widget _buildLiveRoomList() {
+  Widget _buildLiveRoomList() {
     return StreamBuilder<QuerySnapshot>(
-      // এখানে 'where' ফিল্টার যোগ করা হয়েছে যা শুধুমাত্র isActive = true রুমগুলো আনবে
       stream: FirebaseFirestore.instance
           .collection('rooms')
           .where('isActive', isEqualTo: true)
@@ -543,7 +517,6 @@ class _RoomListPageState extends State<RoomListPage>
     );
   }
 
-  // 🇧🇩 [বাংলা মার্ক]: নতুন ১০০% ফিক্সড ফলোইং রুম মেথড (কোনো আইডি লেট বা নাল প্রবলেম হবে না)
   Widget _buildFollowingRoomList(String? targetUID) {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.email == null) {
@@ -552,7 +525,6 @@ class _RoomListPageState extends State<RoomListPage>
               style: TextStyle(color: Colors.white38)));
     }
 
-    // 🎯 এখানে আমরা ডিরেক্ট FutureBuilder দিয়ে ইউজারের ইমেইল দিয়ে ফায়ারস্টোর থেকে তার uID (যেমন: 454488) ইনস্ট্যান্ট তুলে আনবো ভাই
     return FutureBuilder<QuerySnapshot>(
       future: FirebaseFirestore.instance
           .collection('users')
@@ -575,10 +547,8 @@ class _RoomListPageState extends State<RoomListPage>
                   style: TextStyle(color: Colors.white38)));
         }
 
-        // 🚀 ইউজারের আসল শর্ট uID (যেমন: "454488") সফলভাবে সংগৃহীত হলো ভাই
         String liveUserUID = userSnapshot.data!.docs.first['uID'].toString();
 
-        // 🎯 এখন এই uID দিয়ে আমরা সরাসরি রুমের ফলোয়ার লিস্টের স্ট্রিম চালাবো
         return StreamBuilder<QuerySnapshot>(
           stream: FirebaseFirestore.instance
               .collection('rooms')
@@ -614,12 +584,13 @@ class _RoomListPageState extends State<RoomListPage>
       },
     );
   }
- 
- Widget _buildMyRoomList() {
+
+  Widget _buildMyRoomList() {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.email == null)
+    if (user == null || user.email == null) {
       return const Center(
           child: Text("Please Login", style: TextStyle(color: Colors.white)));
+    }
 
     return FutureBuilder<QuerySnapshot>(
       future: FirebaseFirestore.instance
@@ -628,31 +599,32 @@ class _RoomListPageState extends State<RoomListPage>
           .limit(1)
           .get(),
       builder: (context, userSnapshot) {
-        if (!userSnapshot.hasData)
+        if (!userSnapshot.hasData) {
           return const Center(
             child: GlowRingLoader(
               size: 85,
               text: 'LOADING',
             ),
           );
-        if (userSnapshot.data!.docs.isEmpty)
+        }
+        if (userSnapshot.data!.docs.isEmpty) {
           return const Center(child: Text("User profile not found"));
+        }
 
         String myuID = userSnapshot.data!.docs.first['uID'].toString();
 
         return StreamBuilder<QuerySnapshot>(
-          // পুরো কালেকশন থেকে ডাটা আনছি যেন ক্লায়েন্ট সাইডে ফিল্টার করতে পারি
           stream: FirebaseFirestore.instance.collection('rooms').snapshots(),
           builder: (context, snapshot) {
-            if (!snapshot.hasData)
+            if (!snapshot.hasData) {
               return const Center(
                 child: GlowRingLoader(
                   size: 85,
                   text: 'LOADING',
                 ),
               );
+            }
 
-            // এখানে ফিল্টার করছি: ইউজার কি owner? নাকি admin লিস্টে আছে?
             var myRooms = snapshot.data!.docs.where((doc) {
               var data = doc.data() as Map<String, dynamic>;
               String ownerId = data['ownerId']?.toString() ?? "";
@@ -662,12 +634,13 @@ class _RoomListPageState extends State<RoomListPage>
               return ownerId == myuID || adminList.contains(myuID);
             }).toList();
 
-            // 🎯 যে রুমের owner আপনি, সেটি সবার ওপরে থাকবে; admin রুমগুলো নিচে থাকবে
             myRooms.sort((a, b) {
               final dataA = a.data() as Map<String, dynamic>;
               final dataB = b.data() as Map<String, dynamic>;
-              final bool aIsOwner = (dataA['ownerId']?.toString() ?? "") == myuID;
-              final bool bIsOwner = (dataB['ownerId']?.toString() ?? "") == myuID;
+              final bool aIsOwner =
+                  (dataA['ownerId']?.toString() ?? "") == myuID;
+              final bool bIsOwner =
+                  (dataB['ownerId']?.toString() ?? "") == myuID;
 
               if (aIsOwner && !bIsOwner) return -1;
               if (!aIsOwner && bIsOwner) return 1;
@@ -678,7 +651,6 @@ class _RoomListPageState extends State<RoomListPage>
               return _buildGrid(myRooms, isMyRoomList: true);
             }
 
-            // রুম না থাকলে আগের ডিজাইনটিই দেখাবে
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -710,11 +682,18 @@ class _RoomListPageState extends State<RoomListPage>
       },
     );
   }
-  // 🇧🇩 [বাংলা মার্ক]: লম্বা ব্যানার স্টাইল রুম লিস্ট মেথড
+
+  // 🇧🇩 [বাংলা মার্ক]: ছবির মতো ২ কলামের ফুল-বক্স রুম কার্ড গ্রিড মেথড
   Widget _buildGrid(List<DocumentSnapshot> docs, {bool isMyRoomList = false}) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
+    return GridView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       itemCount: docs.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.95,
+      ),
       itemBuilder: (context, index) {
         var data = docs[index].data() as Map<String, dynamic>;
         String roomId = data['roomId'] ?? docs[index].id;
@@ -730,7 +709,7 @@ class _RoomListPageState extends State<RoomListPage>
     );
   }
 
- // আপনার আগের কোডের জায়গায় এই নতুন প্রিমিয়াম লম্বা গ্লাস কার্ড ভার্সনটি ব্যবহার করুন
+  // 🔥 ছবির স্টাইলে ফুল-বক্স রুম প্রোফাইল পিক সহ কার্ড
   Widget _buildPremiumGlassCard(String id, String name, String description,
       int count, String? image, bool isMyRoom) {
     String finalImage =
@@ -738,7 +717,45 @@ class _RoomListPageState extends State<RoomListPage>
     final user = FirebaseAuth.instance.currentUser;
     final String currentAuthUid = (user?.uid ?? "").trim();
 
-    // ডাটাবেস থেকে রিয়েল-টাইম আপডেট পাওয়ার জন্য StreamBuilder ব্যবহার করছি
+    Widget buildFullBoxCoverImage(String imgUrl) {
+      if (imgUrl.startsWith('http')) {
+        return CachedNetworkImage(
+          imageUrl: imgUrl,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          placeholder: (context, url) => Container(
+            color: const Color(0xFF1A103C),
+            child: const Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.cyanAccent,
+              ),
+            ),
+          ),
+          errorWidget: (context, url, error) => Image.asset(
+            defaultRoomImages[0],
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
+          ),
+        );
+      }
+
+      return Image.asset(
+        imgUrl,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (context, error, stackTrace) => Image.asset(
+          defaultRoomImages[0],
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+        ),
+      );
+    }
+
     return StreamBuilder<DocumentSnapshot>(
       stream:
           FirebaseFirestore.instance.collection('rooms').doc(id).snapshots(),
@@ -764,7 +781,6 @@ class _RoomListPageState extends State<RoomListPage>
           final Color myRoomColor =
               isOwnerBadge ? Colors.amber : Colors.cyanAccent;
 
-          // 🔥 কার্ডের চারপাশে দৌড়ানো আগুনের/গ্লোয়িং ট্রেইলের রঙ
           final Color fireCoreColor = isMyRoom
               ? (isOwnerBadge ? const Color(0xFFFFD54F) : const Color(0xFF40C4FF))
               : const Color(0xFFFF6D00);
@@ -775,180 +791,177 @@ class _RoomListPageState extends State<RoomListPage>
           return GestureDetector(
             onTap: () {
               if (isLocked) {
-                // লক থাকলে পাসওয়ার্ড চাইবে
                 RoomSettingsHandler.showJoinPasswordDialog(
                     context, id, roomPassword, () {
-                  // সঠিক পাসওয়ার্ড দিলে রুমে ঢুকবে
                   _navigateToRoom(id, name, finalImage);
                 });
               } else {
-                // লক না থাকলে সরাসরি ঢুকবে
                 _navigateToRoom(id, name, finalImage);
               }
             },
             child: Container(
-              height: 100, // লম্বা কার্ডের প্রিমিয়াম উচ্চতা
               margin: const EdgeInsets.symmetric(vertical: 1),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(18),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.25),
+                    color: Colors.black.withOpacity(0.32),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(18),
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    // গ্লাস কার্ডের মূল কন্টেন্ট
+                    // ১. রুমের প্রোফাইল ছবি পুরো বক্স জুড়ে
+                    buildFullBoxCoverImage(finalImage),
+
+                    // ২. লেখা ও ব্যাজ স্পষ্ট রাখার জন্য গ্রেডিয়েন্ট ওভারলে
                     Container(
-                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.07),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isMyRoom
-                              ? myRoomColor.withOpacity(0.35)
-                              : Colors.white.withOpacity(0.14),
-                          width: 1.0,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.35),
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.82),
+                          ],
+                          stops: const [0.0, 0.45, 1.0],
                         ),
                       ),
+                    ),
+
+                    // ৩. উপরের বাঁয়ে ব্যাজ ও লক স্ট্যাটাস
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      right: 8,
                       child: Row(
                         children: [
-                          // ১. রুমের গোল ছবি (ঘুরে ঘুরে রংধনু বর্ডার ও রিপেলসহ)
-                          RainbowBoxRippleAvatar(
-                            imageUrl: finalImage,
-                            size: 64,
+                          LiveStatusBadge(
+                            isMyRoom: isMyRoom,
+                            customLabel: isMyRoom ? myRoomRole : null,
+                            customColor: isMyRoom ? myRoomColor : null,
                           ),
+                          if (isLocked) ...[
+                            const SizedBox(width: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.65),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                    color: Colors.amber.withOpacity(0.7)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lock,
+                                    color: Colors.amber,
+                                    size: 10,
+                                  ),
+                                  SizedBox(width: 2),
+                                  Text(
+                                    "Locked",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
 
-                          const SizedBox(width: 12),
-
-                          // ২. রুমের নাম, ডেসক্রিপশন ও অন্যান্য তথ্য
+                    // ৪. নিচে রুমের নাম, ডেসক্রিপশন ও লাইভ ইউজার কাউন্ট
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 8,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (isMyRoom)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(right: 4, bottom: 2),
+                              child: Icon(
+                                isOwnerBadge
+                                    ? Icons.workspace_premium
+                                    : Icons.admin_panel_settings,
+                                color: myRoomColor,
+                                size: 14,
+                              ),
+                            ),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                // রুমের নাম, সবুজ/সোনালী স্ট্যাটাস টেক্সট ও লাইভ ইউজার কাউন্ট
-                                Row(
-                                  children: [
-                                    if (isMyRoom)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 4),
-                                        child: Icon(
-                                          isOwnerBadge
-                                              ? Icons.workspace_premium
-                                              : Icons.admin_panel_settings,
-                                          color: myRoomColor,
-                                          size: 14,
-                                        ),
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    shadows: [
+                                      Shadow(
+                                        color: Colors.black87,
+                                        blurRadius: 4,
                                       ),
-                                    Expanded(
-                                      child: Text(
-                                        name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    // শুধু My Room-এ OWNER/ADMIN, বাকি সব জায়গায় (Live Room / Following Room) আগের LiveStatusBadge
-                                    LiveStatusBadge(
-                                      isMyRoom: isMyRoom,
-                                      customLabel: isMyRoom ? myRoomRole : null,
-                                      customColor:
-                                          isMyRoom ? myRoomColor : null,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    // লাইভ ইউজার কাউন্ট ব্যাজ
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black54,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.circle,
-                                              size: 8,
-                                              color: count > 0
-                                                  ? Colors.greenAccent
-                                                  : Colors.redAccent),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            "$count",
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 1),
-
-                                // ডেসক্রিপশন টেক্সট
                                 Text(
                                   description,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.6),
+                                    color: Colors.white.withOpacity(0.75),
                                     fontSize: 9,
                                   ),
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 1),
-
-                                // নিচের অংশ (লক থাকলে শুধু লক আইকন/স্ট্যাটাস দেখাবে, পাবলিক রুম লেখা বাদ)
-                                Row(
-                                  children: [
-                                    if (isLocked)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 1),
-                                        decoration: BoxDecoration(
-                                          color: Colors.purple.withOpacity(0.3),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          border: Border.all(
-                                              color: Colors.purpleAccent
-                                                  .withOpacity(0.5)),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: const [
-                                            Icon(
-                                              Icons.lock,
-                                              color: Colors.amber,
-                                              size: 6,
-                                            ),
-                                            SizedBox(width: 1),
-                                            Text(
-                                              "Locked Room",
-                                              style: TextStyle(
-                                                color: Colors.white70,
-                                                fontSize: 5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    const Spacer(),
-                                  ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.65),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.18)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.circle,
+                                    size: 7,
+                                    color: count > 0
+                                        ? Colors.greenAccent
+                                        : Colors.redAccent),
+                                const SizedBox(width: 4),
+                                Text(
+                                  "$count",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ],
                             ),
@@ -957,11 +970,11 @@ class _RoomListPageState extends State<RoomListPage>
                       ),
                     ),
 
-                    // 🔥 চারপাশ দিয়ে চিকন আগুনের মতো ঘুরে দৌড়ানো গ্যাপ-সহ বর্ডার ট্রেইল
+                    // ৫. চারপাশ দিয়ে চিকন আগুনের মতো ঘুরে দৌড়ানো গ্যাপ-সহ বর্ডার ট্রেইল
                     Positioned.fill(
                       child: IgnorePointer(
                         child: _RunningFireBorderOverlay(
-                          borderRadius: 20,
+                          borderRadius: 18,
                           coreColor: fireCoreColor,
                           trailColor: fireTrailColor,
                         ),
@@ -1019,7 +1032,7 @@ class _RoomListPageState extends State<RoomListPage>
       },
     );
   }
-// রুমে নেভিগেট করার জন্য এই আলাদা মেথডটি তৈরি রাখুন
+
   void _navigateToRoom(String id, String name, String image) {
     setState(() {
       activeRoomId = id;
@@ -1030,7 +1043,6 @@ class _RoomListPageState extends State<RoomListPage>
         MaterialPageRoute(builder: (context) => VoiceRoom(roomId: id)));
   }
 
-  // ৪. ব্যানার বিল্ড ফাংশনটি এভাবে আপডেট করুন
   Widget _buildBanner() {
     return SizedBox(
       height: 100,
@@ -1040,7 +1052,6 @@ class _RoomListPageState extends State<RoomListPage>
         itemBuilder: (context, index) {
           return GestureDetector(
             onTap: () {
-              // যেকোনো ব্যানারে ক্লিক করলেই নতুন ট্যাব পেজ ওপেন হবে
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -1092,12 +1103,10 @@ class _RoomListPageState extends State<RoomListPage>
           ),
         ),
         const SizedBox(height: 0),
-        // গোল্ডেন ফ্রেম ব্যাকগ্রাউন্ড (লোকাল অ্যাসেট এবং webp ফরম্যাটে আপডেট করা হলো)
         Container(
           height: 110,
           margin: const EdgeInsets.symmetric(horizontal: 10),
-          padding: const EdgeInsets.symmetric(
-              horizontal: 8), // সাইড গ্যাপ ঠিক রাখা হলো
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             image: const DecorationImage(
               image: AssetImage("assets/images/topuser.webp"),
@@ -1157,7 +1166,7 @@ class _RoomListPageState extends State<RoomListPage>
       ],
     );
   }
-  // প্রোফাইলে নেভিগেট করার কার্যকরী ফাংশন (আপনার কোড অনুযায়ী যুক্ত করা হয়েছে)
+
   Future<void> _navigateToProfile(BuildContext context, String uId) async {
     String finalIdToPass = uId;
     try {
@@ -1246,7 +1255,6 @@ class _RainbowRippleAvatarState extends State<RainbowRippleAvatar>
           return Stack(
             alignment: Alignment.center,
             children: [
-              // 🌊 বাইরে ছড়িয়ে পড়া রংধনু রিপেল রিং
               Transform.scale(
                 scale: rippleScale,
                 child: Opacity(
@@ -1265,10 +1273,8 @@ class _RainbowRippleAvatarState extends State<RainbowRippleAvatar>
                   ),
                 ),
               ),
-
-              // 🌈 ঘুরে ঘুরে চলা রংধনু বর্ডার
               Transform.rotate(
-                angle: progress * 6.28318530718, // 2 * pi
+                angle: progress * 6.28318530718,
                 child: Container(
                   width: widget.size + 4,
                   height: widget.size + 4,
@@ -1280,8 +1286,6 @@ class _RainbowRippleAvatarState extends State<RainbowRippleAvatar>
                   ),
                 ),
               ),
-
-              // 🖼️ ভেতরের মূল অবতার ছবি (সোজা থাকবে)
               Container(
                 width: widget.size,
                 height: widget.size,
@@ -1383,7 +1387,6 @@ class _RainbowBoxRippleAvatarState extends State<RainbowBoxRippleAvatar>
           return Stack(
             alignment: Alignment.center,
             children: [
-              // 🌊 বাইরে ছড়িয়ে পড়া রংধনু বক্স রিপেল
               Transform.scale(
                 scale: rippleScale,
                 child: Opacity(
@@ -1402,10 +1405,8 @@ class _RainbowBoxRippleAvatarState extends State<RainbowBoxRippleAvatar>
                   ),
                 ),
               ),
-
-              // 🌈 ঘুরে ঘুরে চলা রংধনু বক্স বর্ডার
               Transform.rotate(
-                angle: progress * 6.28318530718, // 2 * pi
+                angle: progress * 6.28318530718,
                 child: Container(
                   width: widget.size + 6,
                   height: widget.size + 6,
@@ -1417,8 +1418,6 @@ class _RainbowBoxRippleAvatarState extends State<RainbowBoxRippleAvatar>
                   ),
                 ),
               ),
-
-              // 🖼️ ভেতরের রুম প্রফাইল ছবি (বক্স শেপ, একদম স্থির)
               Container(
                 width: widget.size,
                 height: widget.size,
@@ -1442,7 +1441,7 @@ class _RainbowBoxRippleAvatarState extends State<RainbowBoxRippleAvatar>
 class RoyalLightningRippleAvatar extends StatefulWidget {
   final String imageUrl;
   final double radius;
-  final int rank; // 0 = 1st place (সবচেয়ে রাজকীয়), 1..4 = বাকি টপ গিফটার
+  final int rank;
 
   const RoyalLightningRippleAvatar({
     super.key,
@@ -1488,7 +1487,6 @@ class _RoyalLightningRippleAvatarState extends State<RoyalLightningRippleAvatar>
           return Stack(
             alignment: Alignment.center,
             children: [
-              // ⚡ রাজকীয় বিজলি চমক ও রিপেল ক্যানভাস
               CustomPaint(
                 size: Size(boxSize, boxSize),
                 painter: _RoyalLightningPainter(
@@ -1497,8 +1495,6 @@ class _RoyalLightningRippleAvatarState extends State<RoyalLightningRippleAvatar>
                   isTopOne: widget.rank == 0,
                 ),
               ),
-
-              // 👑 ইউজারের প্রোফাইল ছবি
               Container(
                 width: widget.radius * 2,
                 height: widget.radius * 2,
@@ -1545,7 +1541,6 @@ class _RoyalLightningPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
 
-    // ১. রাজকীয় রিপেল রিং (বাইরে ছড়িয়ে গিয়ে মিলিয়ে যাবে)
     final double rippleProgress = progress;
     final double rippleRadius = radius + 1.5 + (rippleProgress * 7.5);
     final double rippleOpacity =
@@ -1564,7 +1559,6 @@ class _RoyalLightningPainter extends CustomPainter {
 
     canvas.drawCircle(center, rippleRadius, ripplePaint);
 
-    // ২. বিজলি চমকানোর মতো আঁকাবাঁকা স্পার্ক রেখা (প্রতি চক্রে ঝলক দিয়ে জ্বলে উঠবে)
     final double flashIntensity = math.sin(progress * math.pi).clamp(0.0, 1.0);
     if (flashIntensity > 0.15) {
       final int boltCount = isTopOne ? 4 : 3;
@@ -1618,7 +1612,6 @@ class _RoyalLightningPainter extends CustomPainter {
       }
     }
 
-    // বিজলির গ্লো
     final Paint glowPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6
@@ -1627,7 +1620,6 @@ class _RoyalLightningPainter extends CustomPainter {
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2)
       ..color = boltColor.withOpacity((0.65 * intensity).clamp(0.0, 1.0));
 
-    // বিজলির উজ্জ্বল কোর
     final Paint corePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.15
@@ -1703,14 +1695,12 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
         animation: _controller,
         builder: (context, child) {
           final double v = _controller.value;
-          // সবুজ লাইটের মতো জ্বলা-নেভা (0.35 থেকে 1.0 এর মধ্যে স্মুথ পাল্স)
           final double blinkGlow =
               0.35 + (0.65 * (0.5 + 0.5 * math.sin(v * 2 * math.pi)));
 
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 🟢 জ্বলবে-নিভবে এমন সবুজ গোল ফোটা
               Container(
                 width: 6,
                 height: 6,
@@ -1728,8 +1718,6 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
                 ),
               ),
               const SizedBox(width: 4),
-
-              // 📝 OWNER / ADMIN / LIVE
               Text(
                 labelText,
                 style: TextStyle(
@@ -1738,8 +1726,6 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
-              // 📡 মিক্স কালার লাইভ স্ট্রিমিং ওয়েভ এনিমেশন (LIVE লেখার পরে)
               if (!widget.isMyRoom) ...[
                 const SizedBox(width: 3),
                 CustomPaint(
@@ -1756,13 +1742,14 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
     );
   }
 }
+
 class _LiveBroadcastWavePainter extends CustomPainter {
   final double progress;
 
   static const List<Color> _waveMixColors = [
-    Color(0xFFFF2E93), // হট পিংক / ক্রিমসন
-    Color(0xFF00E5FF), // ব্রাইট সায়ান
-    Color(0xFFFFD600), // গোল্ডেন ইয়েলো
+    Color(0xFFFF2E93),
+    Color(0xFF00E5FF),
+    Color(0xFFFFD600),
   ];
 
   _LiveBroadcastWavePainter({
@@ -1773,7 +1760,6 @@ class _LiveBroadcastWavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
 
-    // ৩টি স্তরের মিক্স কালার ওয়েভ আর্ক (বাম ও ডান উভয় পাশে)
     for (int i = 0; i < 3; i++) {
       final double wavePhase = (progress + (i * 0.33)) % 1.0;
       final double opacity = ((1.0 - wavePhase) * 0.98).clamp(0.0, 1.0);
@@ -1787,7 +1773,6 @@ class _LiveBroadcastWavePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..color = baseWaveColor.withOpacity(opacity);
 
-      // ডান দিকের আর্ক
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         -0.55,
@@ -1796,7 +1781,6 @@ class _LiveBroadcastWavePainter extends CustomPainter {
         arcPaint,
       );
 
-      // বাম দিকের আর্ক
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         math.pi - 0.55,
@@ -1812,6 +1796,7 @@ class _LiveBroadcastWavePainter extends CustomPainter {
     return oldDelegate.progress != progress;
   }
 }
+
 class RotatingTopGiftersRow extends StatefulWidget {
   final List<QueryDocumentSnapshot> docs;
   final void Function(BuildContext context, String userId) onUserTap;
@@ -1828,7 +1813,7 @@ class RotatingTopGiftersRow extends StatefulWidget {
 
 class _RotatingTopGiftersRowState extends State<RotatingTopGiftersRow> {
   Timer? _timer;
-  int _activeBatch = 0; // 0 = প্রথম ৫ জন (0..4), 1 = পরের ৫ জন (5..9)
+  int _activeBatch = 0;
   late List<QueryDocumentSnapshot> _stableDocs;
 
   @override
@@ -1847,7 +1832,6 @@ class _RotatingTopGiftersRowState extends State<RotatingTopGiftersRow> {
     }
   }
 
-  // আসলেই ডেটা বা র‍্যাঙ্ক বা স্কোর বদলেছে কি না তা যাচাই
   bool _hasDocsChanged(
     List<QueryDocumentSnapshot> prev,
     List<QueryDocumentSnapshot> next,
@@ -1911,8 +1895,8 @@ class _RotatingTopGiftersRowState extends State<RotatingTopGiftersRow> {
             final bool isIncoming = child.key == ValueKey<int>(_activeBatch);
 
             final Offset beginOffset = isIncoming
-                ? const Offset(0.0, 0.65) // নতুন ৫ জন নিচ থেকে উঠবে
-                : const Offset(0.0, -0.55); // আগের ৫ জন সরে গিয়ে হাইড হবে
+                ? const Offset(0.0, 0.65)
+                : const Offset(0.0, -0.55);
 
             return SlideTransition(
               position: Tween<Offset>(
@@ -1972,7 +1956,7 @@ class _RotatingTopGiftersRowState extends State<RotatingTopGiftersRow> {
     );
   }
 }
-// 🔥 চিকন আগুনের স্ফুলিঙ্গের মতো ঘুরে চলা বর্ডার উইজেট
+
 class _RunningFireBorderOverlay extends StatefulWidget {
   final double borderRadius;
   final Color coreColor;
@@ -2043,7 +2027,8 @@ class _RunningFireBorderPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    final Rect rect = Rect.fromLTWH(1.0, 1.0, size.width - 2.0, size.height - 2.0);
+    final Rect rect =
+        Rect.fromLTWH(1.0, 1.0, size.width - 2.0, size.height - 2.0);
     final RRect rrect =
         RRect.fromRectAndRadius(rect, Radius.circular(borderRadius - 1.0));
 
@@ -2054,7 +2039,6 @@ class _RunningFireBorderPainter extends CustomPainter {
     final metric = metrics.first;
     final double totalLength = metric.length;
 
-    // পুরো বর্ডার ভরাট না করে শুধু একটি অংশ আগুনের ট্রেইলের মতো দৌড়াবে (বাকি অংশ ফাঁকা)
     final double flameLength = totalLength * 0.32;
     final double headPos = progress * totalLength;
 
@@ -2063,14 +2047,12 @@ class _RunningFireBorderPainter extends CustomPainter {
       final double t0 = i / segments;
       final double t1 = (i + 1) / segments;
 
-      // মাথা থেকে পেছনের দিকে লেজ (tail) সরু ও হালকা হতে থাকবে
       final double d0 = headPos - (t0 * flameLength);
       final double d1 = headPos - (t1 * flameLength);
 
       final double startDist = math.min(d0, d1);
       final double endDist = math.max(d0, d1);
 
-      // লেজের শেষের দিকে জ্বলা-নেভার হালকা ফ্লিকার ইফেক্ট
       final double fade = math.pow(1.0 - t0, 1.8).toDouble();
       final double flicker =
           0.75 + 0.25 * math.sin((progress * 18 * math.pi) + (i * 0.7));
